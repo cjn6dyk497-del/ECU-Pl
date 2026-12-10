@@ -14,9 +14,15 @@ cabo K+DCAN ──► Raspberry Pi Zero 2 W ──► WiFi próprio ──► r�
 | Peça | Nota | Preço |
 |---|---|---|
 | Cabo K+DCAN | FTDI FT232RL, **sem** ELM327 | já tens |
-| Raspberry Pi Zero 2 W | a versão sem "H" — não precisas de pinos GPIO | 20–28 € |
-| microSD 16 GB classe A1 | não poupes aqui | 6 € |
-| Adaptador micro-USB OTG | macho micro-USB → fêmea USB-A | 3 € |
+| Raspberry Pi Zero 2 W | a versão sem "H" serve — não são precisos pinos GPIO | 20–28 € |
+| microSD 16 GB classe A1 | SanDisk, Samsung ou Kingston; não poupes aqui | 6 € |
+| Adaptador micro-USB OTG | macho micro-USB → fêmea USB-A, para o K+DCAN | 3 € |
+| Cabo USB-A → micro-USB | alimentação, da USB do rádio à porta PWR do Pi | 2 € |
+| Caixa para o Zero | opcional, mas atrás do tablier há chapa a toda a volta | 5 € |
+
+Para gravar o cartão é preciso um leitor. Os MacBook Pro de 2016 a 2019 não
+têm ranhura SD — nesses, ou um leitor USB-C, ou um cartão que venha com
+adaptador USB.
 
 **Alimentação: pela porta USB do rádio.** O Zero tem duas portas micro-USB,
 uma só de alimentação e outra de dados. Liga a de alimentação ao USB do rádio
