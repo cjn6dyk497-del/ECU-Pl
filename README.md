@@ -70,7 +70,7 @@ Windows). O JUCE é baixado sozinho na primeira configuração.
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release --parallel
+cmake --build build --config Release --parallel 4
 ctest --test-dir build -C Release
 ```
 
