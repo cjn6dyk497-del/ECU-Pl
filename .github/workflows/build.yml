@@ -1,0 +1,67 @@
+name: Compilar plugins
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-14
+          - name: Windows
+            os: windows-latest
+          - name: Linux
+            os: ubuntu-24.04
+
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependências (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxext-dev libxcomposite-dev libxi-dev libxrender-dev \
+            libfreetype-dev libfontconfig1-dev libgl1-mesa-dev
+
+      - name: Configurar
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compilar
+        run: cmake --build build --config Release --parallel
+
+      - name: Testes dos motores de áudio
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Assinatura ad-hoc (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          for b in build/*_artefacts/Release/VST3/*.vst3 build/*_artefacts/Release/AU/*.component build/*_artefacts/Release/Standalone/*.app; do
+            codesign --force --deep -s - "$b"
+          done
+
+      - name: Juntar arquivos
+        shell: bash
+        run: |
+          mkdir -p out
+          for fmt in VST3 AU Standalone; do
+            for d in build/*_artefacts/Release/$fmt; do
+              [ -d "$d" ] || continue
+              mkdir -p "out/$fmt"
+              cp -R "$d"/* "out/$fmt/"
+            done
+          done
+          ls -R out | head -50
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugins-${{ matrix.name }}
+          path: out
