@@ -1,17 +1,14 @@
 #pragma once
 
 // Processador genérico para efeitos de guitarra que tratam cada canal
-// separadamente (overdrive, fuzz, amp). Cuida de:
+// separadamente (overdrive, fuzz, amp, delay, mola). Cuida de:
 //   - parâmetros e salvamento/restauração do estado;
 //   - entrada mono ou estéreo (mono -> estéreo duplica o canal);
-//   - sobreamostragem 4x para a distorção não gerar aliasing.
+//   - sobreamostragem 4x, quando o pedal pede (distorção sem aliasing).
 //
-// Cada plugin fornece uma classe Traits com:
-//   using Engine = ...;                         // prepare/reset/setParams/process(float)
-//   using Params = ...;                         // o que Engine::setParams recebe
-//   static const std::vector<ParamSpec>& specs();
-//   static EditorStyle style();
-//   static Params toParams (const std::vector<float>& values); // na ordem de specs()
+// Cada pedal fornece uma definição (ver plugins/<Nome>/<Nome>Def.h) com:
+//   using Engine, Params; static constexpr bool oversample;
+//   static specs(); static style(); static toParams (valores, HostInfo).
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
@@ -19,20 +16,20 @@
 #include "../ui/KnobEditor.h"
 #include "ParamSpec.h"
 
-template <typename Traits>
+template <typename Def>
 class ChannelFxProcessor final : public juce::AudioProcessor
 {
 public:
-    using Engine = typename Traits::Engine;
+    using Engine = typename Def::Engine;
     static constexpr int oversamplingStages = 2; // 2^2 = 4x
 
     ChannelFxProcessor()
         : AudioProcessor (BusesProperties()
-                              .withInput ("Entrada", juce::AudioChannelSet::stereo(), true)
-                              .withOutput ("Saida", juce::AudioChannelSet::stereo(), true)),
-          state (*this, nullptr, "STATE", makeLayout (Traits::specs()))
+                              .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+                              .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+          state (*this, nullptr, "STATE", makeLayout (Def::specs()))
     {
-        for (const auto& s : Traits::specs())
+        for (const auto& s : Def::specs())
             raw.push_back (state.getRawParameterValue (s.id));
         values.resize (raw.size());
     }
@@ -40,17 +37,23 @@ public:
     void prepareToPlay (double sampleRate, int samplesPerBlock) override
     {
         maxBlock = juce::jmax (1, samplesPerBlock);
-        oversampling = std::make_unique<juce::dsp::Oversampling<float>> (
-            2, oversamplingStages, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
-        oversampling->initProcessing (static_cast<std::size_t> (maxBlock));
+        double engineRate = sampleRate;
 
-        const double osRate = sampleRate * static_cast<double> (oversampling->getOversamplingFactor());
-        for (auto& e : engines)
+        if constexpr (Def::oversample)
         {
-            e.prepare (osRate);
+            oversampling = std::make_unique<juce::dsp::Oversampling<float>> (
+                2, oversamplingStages, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
+            oversampling->initProcessing (static_cast<std::size_t> (maxBlock));
+            engineRate *= static_cast<double> (oversampling->getOversamplingFactor());
+            setLatencySamples (juce::roundToInt (oversampling->getLatencyInSamples()));
+        }
+
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            auto& e = engines[static_cast<std::size_t> (ch)];
+            prepareEngine (e, engineRate, ch, 0);
             e.setParams (currentParams());
         }
-        setLatencySamples (juce::roundToInt (oversampling->getLatencyInSamples()));
     }
 
     void releaseResources() override {}
@@ -78,11 +81,19 @@ public:
 
         const int numIn = getTotalNumInputChannels();
         const int numOut = getTotalNumOutputChannels();
-        const int channels = juce::jmin (numIn, 2, buffer.getNumChannels());
-        if (channels == 0 || oversampling == nullptr)
+        int channels = juce::jmin (numIn, 2, buffer.getNumChannels());
+        if (channels == 0)
         {
             buffer.clear();
             return;
+        }
+
+        // Guitarra mono numa trilha estéreo: copia para o outro lado antes, para
+        // a mola (que soa diferente em cada lado) abrir o estéreo.
+        if (channels == 1 && numOut > 1 && buffer.getNumChannels() > 1)
+        {
+            buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());
+            channels = 2;
         }
 
         const auto params = currentParams();
@@ -97,28 +108,24 @@ public:
         {
             const auto len = juce::jmin (static_cast<std::size_t> (maxBlock), block.getNumSamples() - start);
             auto chunk = block.getSubBlock (start, len);
-            auto up = oversampling->processSamplesUp (chunk);
 
-            for (std::size_t ch = 0; ch < up.getNumChannels(); ++ch)
+            if constexpr (Def::oversample)
             {
-                auto* data = up.getChannelPointer (ch);
-                auto& engine = engines[ch];
-                for (std::size_t i = 0; i < up.getNumSamples(); ++i)
-                    data[i] = engine.process (data[i]);
+                auto up = oversampling->processSamplesUp (chunk);
+                processEngines (up);
+                oversampling->processSamplesDown (chunk);
             }
-
-            oversampling->processSamplesDown (chunk);
+            else
+            {
+                processEngines (chunk);
+            }
         }
-
-        // Guitarra mono numa trilha estéreo: copia para o outro lado.
-        if (channels == 1 && numOut > 1 && buffer.getNumChannels() > 1)
-            buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());
     }
     using AudioProcessor::processBlock;
 
     juce::AudioProcessorEditor* createEditor() override
     {
-        return new KnobEditor (*this, state, Traits::specs(), Traits::style());
+        return new KnobEditor (*this, state, Def::specs(), Def::style());
     }
     bool hasEditor() const override { return true; }
 
@@ -126,7 +133,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override { return Def::oversample ? 0.0 : 8.0; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -150,11 +157,22 @@ public:
     juce::AudioProcessorValueTreeState state;
 
 private:
-    typename Traits::Params currentParams()
+    void processEngines (juce::dsp::AudioBlock<float>& block)
+    {
+        for (std::size_t ch = 0; ch < block.getNumChannels(); ++ch)
+        {
+            auto* data = block.getChannelPointer (ch);
+            auto& engine = engines[ch];
+            for (std::size_t i = 0; i < block.getNumSamples(); ++i)
+                data[i] = engine.process (data[i]);
+        }
+    }
+
+    typename Def::Params currentParams()
     {
         for (std::size_t i = 0; i < raw.size(); ++i)
             values[i] = raw[i]->load();
-        return Traits::toParams (values);
+        return Def::toParams (values, readHostInfo (*this));
     }
 
     std::vector<std::atomic<float>*> raw;

@@ -14,9 +14,14 @@
 namespace brasa
 {
 
+// Variações: Suave (pouco ganho, quase transparente), Clássico (realce de médios,
+// o overdrive de sempre) e Quente (mais ganho, mais médios, dois estágios).
+enum Mode { smooth = 0, classic = 1, hot = 2 };
+
 struct Params
 {
-    float drive    = 0.5f;   // 0..1  -> 0..+40 dB
+    int   mode     = classic;
+    float drive    = 0.5f;   // 0..1
     float tone     = 0.5f;   // 0..1  -> escuro..brilhante
     float tightHz  = 120.0f; // 40..400
     float levelDb  = 0.0f;   // -24..+12
@@ -57,8 +62,9 @@ public:
         x = midBump.process (x);
 
         // Saturação suave com leve assimetria (gera harmônicos pares, mais "quente").
-        constexpr double bias = 0.15;
         x = std::tanh (g * x + bias) - std::tanh (bias);
+        if (params.mode == hot) // segundo estágio
+            x = std::tanh (1.8 * x) / std::tanh (1.8);
 
         x = fizz.process (x);
         x = toneHigh.process (toneLow.process (x));
@@ -74,10 +80,16 @@ private:
             tight.highPass (fs, params.tightHz);
             appliedTight = params.tightHz;
         }
-        if (force)
+        const int mode = std::clamp (params.mode, 0, 2);
+        if (force || params.mode != appliedMode)
         {
-            midBump.peak (fs, 800.0, 0.8, 6.0);
-            fizz.lowPass (fs, 6500.0);
+            static constexpr double bumpHz[] = { 1000.0, 800.0, 650.0 }, bumpQ[] = { 0.7, 0.8, 0.9 },
+                                    bumpDb[] = { 3.0, 6.0, 8.0 }, fizzHz[] = { 8000.0, 6500.0, 5200.0 },
+                                    biases[] = { 0.05, 0.15, 0.3 };
+            midBump.peak (fs, bumpHz[mode], bumpQ[mode], bumpDb[mode]);
+            fizz.lowPass (fs, fizzHz[mode]);
+            bias = biases[mode];
+            appliedMode = params.mode;
         }
         if (force || params.tone != appliedTone)
         {
@@ -88,9 +100,10 @@ private:
             appliedTone = params.tone;
         }
 
-        drive.setTarget (dsp::dbToGain (40.0 * std::clamp (params.drive, 0.0f, 1.0f)));
+        static constexpr double minDb[] = { 0.0, 0.0, 6.0 }, rangeDb[] = { 26.0, 40.0, 44.0 }, trimDb[] = { -1.0, -3.0, -5.0 };
+        drive.setTarget (dsp::dbToGain (minDb[mode] + rangeDb[mode] * std::clamp (params.drive, 0.0f, 1.0f)));
         // Compensa um pouco o volume: mais ganho satura e "achata", então baixa o nível.
-        level.setTarget (dsp::dbToGain (params.levelDb - 3.0));
+        level.setTarget (dsp::dbToGain (params.levelDb + trimDb[mode]));
     }
 
     Params params;
@@ -99,6 +112,8 @@ private:
     dsp::DcBlocker dc;
     dsp::Smoother drive, level;
     float appliedTight = -1.0f, appliedTone = -1.0f;
+    int appliedMode = -1;
+    double bias = 0.15;
 };
 
 } // namespace brasa

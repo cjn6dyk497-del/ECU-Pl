@@ -103,8 +103,13 @@ private:
     double phase = 0.0, phaseIncrement = 0.0, window = 1.0;
 };
 
+// Variações: Natural (dobra de estúdio), Largo (mais desafinação e atraso, bem
+// aberto) e Coro (movimento mais rápido e fundo, puxando para chorus).
+enum Mode { natural = 0, wide = 1, chorus = 2 };
+
 struct Params
 {
+    int   mode        = natural;
     float detuneCents = 7.0f;   // 0 .. 25
     float delayMs     = 15.0f;  // 0 .. 40
     float motion      = 0.3f;   // 0 .. 1
@@ -120,13 +125,14 @@ class DoublerEngine
 public:
     static constexpr double kMaxDelayMs      = 40.0;
     static constexpr double kRightDelayScale = 1.5;  // lado direito atrasa mais
-    static constexpr double kMaxMotionMs     = 1.5;
+    static constexpr double kMaxMotionMs     = 4.0;  // no modo Coro
+    static constexpr double kWideDelayScale  = 1.4;
     static constexpr double kWindowMs        = 35.0;
 
     void prepare (double newSampleRate)
     {
         sampleRate = newSampleRate;
-        const double maxSeconds = (kMaxDelayMs * kRightDelayScale + kMaxMotionMs + kWindowMs) / 1000.0 + 0.01;
+        const double maxSeconds = (kMaxDelayMs * kWideDelayScale * kRightDelayScale + kMaxMotionMs + kWindowMs) / 1000.0 + 0.01;
         voiceUp.prepare (sampleRate, maxSeconds);
         voiceDown.prepare (sampleRate, maxSeconds);
         smoothingCoeff = 1.0 - std::exp (-1.0 / (0.02 * sampleRate)); // ~20 ms
@@ -162,8 +168,9 @@ public:
     // Funciona "in place" (in e out podem ser o mesmo buffer).
     void process (const float* inL, const float* inR, float* outL, float* outR, int n)
     {
-        const double lfoIncL = 0.31 / sampleRate; // Hz, lentos e diferentes em cada lado
-        const double lfoIncR = 0.23 / sampleRate;
+        // Hz, lentos e diferentes em cada lado (mais rápidos no modo Coro)
+        const double lfoIncL = (params.mode == chorus ? 0.93 : 0.31) / sampleRate;
+        const double lfoIncR = (params.mode == chorus ? 0.71 : 0.23) / sampleRate;
         const double msToSamples = sampleRate / 1000.0;
 
         for (int i = 0; i < n; ++i)
@@ -202,7 +209,8 @@ private:
     void applyParams (bool force)
     {
         const double windowSamples = kWindowMs * sampleRate / 1000.0;
-        const double cents = std::clamp (static_cast<double> (params.detuneCents), 0.0, 50.0);
+        const double detuneScale = params.mode == wide ? 1.6 : (params.mode == chorus ? 0.8 : 1.0);
+        const double cents = std::clamp (static_cast<double> (params.detuneCents) * detuneScale, 0.0, 50.0);
         voiceUp.setPitch (std::pow (2.0, cents / 1200.0), windowSamples);
         voiceDown.setPitch (std::pow (2.0, -cents / 1200.0), windowSamples);
 
@@ -217,8 +225,10 @@ private:
             appliedHighCut = params.highCutHz;
         }
 
-        targetDelayMs  = std::clamp (static_cast<double> (params.delayMs), 0.0, kMaxDelayMs);
-        targetMotionMs = std::clamp (static_cast<double> (params.motion), 0.0, 1.0) * kMaxMotionMs * 0.5;
+        const double delayScale = params.mode == wide ? kWideDelayScale : 1.0;
+        const double motionMax  = params.mode == chorus ? kMaxMotionMs : 1.5;
+        targetDelayMs  = std::clamp (static_cast<double> (params.delayMs), 0.0, kMaxDelayMs) * delayScale;
+        targetMotionMs = std::clamp (static_cast<double> (params.motion), 0.0, 1.0) * motionMax * 0.5;
         targetWidth    = std::clamp (static_cast<double> (params.width), 0.0, 1.0);
         targetMix      = std::clamp (static_cast<double> (params.mix), 0.0, 1.0);
         targetOutGain  = std::pow (10.0, params.outputDb / 20.0);

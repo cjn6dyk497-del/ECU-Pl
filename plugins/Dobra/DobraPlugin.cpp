@@ -1,38 +1,23 @@
 // Dobra: doubler estéreo para guitarra. Entrada mono ou estéreo, saída estéreo.
 // Não usa ChannelFxProcessor porque cria um sinal estéreo a partir de um só.
 
-#include "../../common/plugin/ParamSpec.h"
 #include "../../common/ui/KnobEditor.h"
-#include "DoublerEngine.h"
+#include "DobraDef.h"
 
 namespace
 {
-const std::vector<ParamSpec>& specs()
-{
-    static const std::vector<ParamSpec> s {
-        { "detune",  "Desafina\xc3\xa7\xc3\xa3o", "Desafina\xc3\xa7\xc3\xa3o", 0.0f, 25.0f, 0.1f, 7.0f, 1, " cents" },
-        { "delay",   "Atraso",           "Atraso",       0.0f,    40.0f,    0.1f, 15.0f,   1, " ms" },
-        { "motion",  "Movimento",        "Movimento",    0.0f,    100.0f,   1.0f, 30.0f,   0, " %" },
-        { "width",   "Largura",          "Largura",      0.0f,    100.0f,   1.0f, 100.0f,  0, " %" },
-        { "lowcut",  "Corte de graves",  "Corte graves", 20.0f,   600.0f,   1.0f, 150.0f,  0, " Hz", true },
-        { "highcut", "Corte de agudos",  "Corte agudos", 2000.0f, 20000.0f, 1.0f, 9000.0f, 0, " Hz", true },
-        { "mix",     "Mix",              "Mix",          0.0f,    100.0f,   1.0f, 50.0f,   0, " %" },
-        { "output",  "Sa\xc3\xad" "da",  "Sa\xc3\xad" "da", -12.0f, 12.0f,  0.1f, 0.0f,    1, " dB" },
-    };
-    return s;
-}
-
 class DobraProcessor final : public juce::AudioProcessor
 {
 public:
     DobraProcessor()
         : AudioProcessor (BusesProperties()
-                              .withInput ("Entrada", juce::AudioChannelSet::stereo(), true)
-                              .withOutput ("Saida", juce::AudioChannelSet::stereo(), true)),
-          state (*this, nullptr, "DOBRA", makeLayout (specs()))
+                              .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+                              .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+          state (*this, nullptr, "DOBRA", makeLayout (DobraDef::specs()))
     {
-        for (const auto& s : specs())
+        for (const auto& s : DobraDef::specs())
             raw.push_back (state.getRawParameterValue (s.id));
+        values.resize (raw.size());
     }
 
     void prepareToPlay (double sampleRate, int) override
@@ -75,7 +60,7 @@ public:
 
     juce::AudioProcessorEditor* createEditor() override
     {
-        return new KnobEditor (*this, state, specs(), { "DOBRA", "doubler est\xc3\xa9reo para guitarra", 0xffe0913a, 4 });
+        return new KnobEditor (*this, state, DobraDef::specs(), DobraDef::style());
     }
     bool hasEditor() const override { return true; }
 
@@ -105,22 +90,16 @@ public:
     }
 
 private:
-    dobra::Params readParams() const
+    dobra::Params readParams()
     {
-        dobra::Params p;
-        p.detuneCents = raw[0]->load();
-        p.delayMs     = raw[1]->load();
-        p.motion      = raw[2]->load() / 100.0f;
-        p.width       = raw[3]->load() / 100.0f;
-        p.lowCutHz    = raw[4]->load();
-        p.highCutHz   = raw[5]->load();
-        p.mix         = raw[6]->load() / 100.0f;
-        p.outputDb    = raw[7]->load();
-        return p;
+        for (std::size_t i = 0; i < raw.size(); ++i)
+            values[i] = raw[i]->load();
+        return DobraDef::toParams (values, readHostInfo (*this));
     }
 
     juce::AudioProcessorValueTreeState state;
     std::vector<std::atomic<float>*> raw;
+    std::vector<float> values;
     dobra::DoublerEngine engine;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DobraProcessor)
