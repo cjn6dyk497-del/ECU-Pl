@@ -10,6 +10,9 @@ struct ValvulaDef
     static constexpr bool oversample = true;
     static constexpr const char* key = "valvula";
     static constexpr const char* displayName = "V\xc3\xa1lvula";
+    static constexpr const char* subtitle = "amp + cabinet";
+    static constexpr int index = 2; // posição em rig::Pedal
+    static constexpr bool isAmp = true;
 
     static const std::vector<ParamSpec>& specs()
     {
@@ -27,8 +30,6 @@ struct ValvulaDef
         };
         return s;
     }
-
-    static EditorStyle style() { return { "V\xc3\x81LVULA", "amp + cabinet", 0xff6fb3d9, 5 }; }
 
     static Params toParams (const std::vector<float>& v, const HostInfo&)
     {

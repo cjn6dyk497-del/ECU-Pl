@@ -10,6 +10,9 @@ struct EcoDef
     static constexpr bool oversample = false;
     static constexpr const char* key = "eco";
     static constexpr const char* displayName = "Eco";
+    static constexpr const char* subtitle = "delay";
+    static constexpr int index = 4; // posição em rig::Pedal
+    static constexpr bool isAmp = false;
 
     static const std::vector<ParamSpec>& specs()
     {
@@ -25,8 +28,6 @@ struct EcoDef
         };
         return s;
     }
-
-    static EditorStyle style() { return { "ECO", "delay", 0xffd8cdb4, 4 }; }
 
     // Duração da figura em batidas (semínima = 1).
     static double syncBeats (int sync)

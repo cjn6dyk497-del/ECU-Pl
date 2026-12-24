@@ -1,7 +1,7 @@
 #pragma once
 
-#include "RigProcessor.h"
-#include "RigSkin.h"
+#include "PedalInfo.h"
+#include "Skin.h"
 
 // Chave de liga/desliga: pedal de metal (Oficina, Tweed) ou alavanca (Estúdio).
 class Footswitch final : public juce::Button
@@ -21,13 +21,16 @@ class PedalView final : public juce::Component
 public:
     enum class Shape { card, rack, amp };
 
-    PedalView (RigProcessor&, int pedal);
+    // idPrefix: prefixo dos parâmetros ("brasa_" no Rig, vazio no pedal avulso).
+    // powerIsBypass: o parâmetro da chave é "bypass" (1 = desligado).
+    PedalView (juce::AudioProcessorValueTreeState&, const PedalInfo&, const juce::String& idPrefix,
+               const juce::String& powerParamId, bool powerIsBypass);
     ~PedalView() override;
 
     void setLook (int skinIndex, Shape);
     bool isOn() const { return power.getToggleState(); }
 
-    std::function<void (int pedal, int direction)> onMove;
+    std::function<void (int direction)> onMove; // sem ela, as setas de ordem não aparecem
     std::function<void()> onPowerChanged;
 
     void paint (juce::Graphics&) override;
@@ -67,16 +70,15 @@ private:
     void paintRack (juce::Graphics&);
     void paintAmp (juce::Graphics&);
 
-    RigProcessor& processor;
+    const PedalInfo info;
     const int pedal;
-    const PedalInfo& info;
     int skinIndex = skin::oficina;
     Shape shape = Shape::card;
 
     std::vector<std::unique_ptr<Knob>> knobs;
     std::vector<std::unique_ptr<Choice>> choices;
     Footswitch power;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> powerAttachment;
+    std::unique_ptr<juce::ParameterAttachment> powerAttachment;
     juce::TextButton moveUp { juce::String::fromUTF8 ("\xe2\x96\xb2") }, moveDown { juce::String::fromUTF8 ("\xe2\x96\xbc") };
 
     // Áreas calculadas em resized() e usadas em paint().

@@ -10,6 +10,9 @@ struct FaiscaDef
     static constexpr bool oversample = true;
     static constexpr const char* key = "faisca";
     static constexpr const char* displayName = "Fa\xc3\xadsca";
+    static constexpr const char* subtitle = "fuzz";
+    static constexpr int index = 0; // posição em rig::Pedal
+    static constexpr bool isAmp = false;
 
     static const std::vector<ParamSpec>& specs()
     {
@@ -22,8 +25,6 @@ struct FaiscaDef
         };
         return s;
     }
-
-    static EditorStyle style() { return { "FA\xc3\x8dSCA", "fuzz", 0xffd8c53a, 5 }; }
 
     static Params toParams (const std::vector<float>& v, const HostInfo&)
     {

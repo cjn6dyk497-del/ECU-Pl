@@ -4,16 +4,18 @@
 // separadamente (overdrive, fuzz, amp, delay, mola). Cuida de:
 //   - parâmetros e salvamento/restauração do estado;
 //   - entrada mono ou estéreo (mono -> estéreo duplica o canal);
-//   - sobreamostragem 4x, quando o pedal pede (distorção sem aliasing).
+//   - sobreamostragem 4x, quando o pedal pede (distorção sem aliasing);
+//   - bypass sem clique, ligado ao bypass do DAW e à chave do pedal.
 //
 // Cada pedal fornece uma definição (ver plugins/<Nome>/<Nome>Def.h) com:
 //   using Engine, Params; static constexpr bool oversample;
-//   static specs(); static style(); static toParams (valores, HostInfo).
+//   key, displayName, subtitle, index, isAmp; static specs(); static toParams (valores, HostInfo).
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 
-#include "../ui/KnobEditor.h"
+#include "../dsp/BypassMixer.h"
+#include "../ui/PedalEditor.h"
 #include "ParamSpec.h"
 
 template <typename Def>
@@ -32,6 +34,7 @@ public:
         for (const auto& s : Def::specs())
             raw.push_back (state.getRawParameterValue (s.id));
         values.resize (raw.size());
+        bypass = state.getRawParameterValue ("bypass");
     }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override
@@ -47,6 +50,8 @@ public:
             engineRate *= static_cast<double> (oversampling->getOversamplingFactor());
             setLatencySamples (juce::roundToInt (oversampling->getLatencyInSamples()));
         }
+
+        bypassMixer.prepare (sampleRate, maxBlock, getLatencySamples());
 
         for (int ch = 0; ch < 2; ++ch)
         {
@@ -64,6 +69,7 @@ public:
             oversampling->reset();
         for (auto& e : engines)
             e.reset();
+        bypassMixer.reset();
     }
 
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override
@@ -97,6 +103,7 @@ public:
         }
 
         const auto params = currentParams();
+        const bool bypassed = bypass->load() >= 0.5f;
         for (auto& e : engines)
             e.setParams (params);
 
@@ -108,6 +115,8 @@ public:
         {
             const auto len = juce::jmin (static_cast<std::size_t> (maxBlock), block.getNumSamples() - start);
             auto chunk = block.getSubBlock (start, len);
+            float* data[] { chunk.getChannelPointer (0), chunk.getChannelPointer (channels > 1 ? 1 : 0) };
+            bypassMixer.capture (data, channels, static_cast<int> (len));
 
             if constexpr (Def::oversample)
             {
@@ -119,13 +128,16 @@ public:
             {
                 processEngines (chunk);
             }
+            bypassMixer.mix (data, channels, static_cast<int> (len), bypassed);
         }
     }
     using AudioProcessor::processBlock;
 
+    juce::AudioProcessorParameter* getBypassParameter() const override { return state.getParameter ("bypass"); }
+
     juce::AudioProcessorEditor* createEditor() override
     {
-        return new KnobEditor (*this, state, Def::specs(), Def::style());
+        return new PedalEditor (*this, state, makePedalInfo<Def>());
     }
     bool hasEditor() const override { return true; }
 
@@ -179,6 +191,8 @@ private:
     std::vector<float> values;
     std::array<Engine, 2> engines;
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
+    dsp::BypassMixer bypassMixer;
+    std::atomic<float>* bypass = nullptr;
     int maxBlock = 512;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChannelFxProcessor)

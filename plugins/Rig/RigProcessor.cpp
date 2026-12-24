@@ -4,7 +4,6 @@
 namespace
 {
 const juce::Identifier orderProperty { "order" };
-const juce::Identifier skinProperty { "skin" };
 
 juce::uint32 pack (const rig::Order& o)
 {
@@ -51,12 +50,12 @@ rig::Order orderFromString (const juce::String& s)
 const std::array<PedalInfo, rig::numPedals>& pedalInfo()
 {
     static const std::array<PedalInfo, rig::numPedals> info { {
-        { FaiscaDef::key, FaiscaDef::displayName, FaiscaDef::style().subtitle, &FaiscaDef::specs(), 0xffc89b2c, 5 },
-        { BrasaDef::key, BrasaDef::displayName, BrasaDef::style().subtitle, &BrasaDef::specs(), 0xffb5402f, 5 },
-        { ValvulaDef::key, ValvulaDef::displayName, ValvulaDef::style().subtitle, &ValvulaDef::specs(), 0xffd9c9a3, 5 },
-        { DobraDef::key, DobraDef::displayName, DobraDef::style().subtitle, &DobraDef::specs(), 0xff4f9a8f, 5 },
-        { EcoDef::key, EcoDef::displayName, EcoDef::style().subtitle, &EcoDef::specs(), 0xffd8cdb4, 4 },
-        { MolaDef::key, MolaDef::displayName, MolaDef::style().subtitle, &MolaDef::specs(), 0xffd07a45, 3 },
+        makePedalInfo<FaiscaDef>(),
+        makePedalInfo<BrasaDef>(),
+        makePedalInfo<ValvulaDef>(),
+        makePedalInfo<DobraDef>(),
+        makePedalInfo<EcoDef>(),
+        makePedalInfo<MolaDef>(),
     } };
     return info;
 }
@@ -183,16 +182,6 @@ void RigProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
         oversampling->processSamplesDown (chunk);
     }
     keepMax (outputPeak, juce::jmax (buffer.getMagnitude (0, 0, n), buffer.getMagnitude (1, 0, n)));
-}
-
-int RigProcessor::getSkin() const
-{
-    return juce::jlimit (0, 2, static_cast<int> (state.state.getProperty (skinProperty, 0)));
-}
-
-void RigProcessor::setSkin (int s)
-{
-    state.state.setProperty (skinProperty, juce::jlimit (0, 2, s), nullptr);
 }
 
 rig::Order RigProcessor::getOrder() const

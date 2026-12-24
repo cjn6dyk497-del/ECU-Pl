@@ -28,6 +28,9 @@ add_test(NAME eco_mola_variacoes COMMAND fx_engines_test)
 add_executable(rig_engine_test tests/rig_test.cpp)
 add_test(NAME rig COMMAND rig_engine_test)
 
+add_executable(bypass_test tests/bypass_test.cpp)
+add_test(NAME bypass COMMAND bypass_test)
+
 if(NOT GUITAR_PLUGINS_BUILD_PLUGINS)
     return()
 endif()
@@ -74,7 +77,8 @@ function(add_guitar_plugin target product code category aax_category)
         COPY_PLUGIN_AFTER_BUILD FALSE
         FORMATS ${GUITAR_FORMATS})
 
-    target_sources(${target} PRIVATE ${ARGN} common/ui/KnobEditor.cpp)
+    target_sources(${target} PRIVATE ${ARGN}
+        common/ui/PedalEditor.cpp common/ui/PedalView.cpp common/ui/Skin.cpp)
 
     target_compile_definitions(${target} PUBLIC
         JUCE_WEB_BROWSER=0
@@ -98,15 +102,16 @@ add_guitar_plugin(Faisca  "Faisca"  Fai1 Distortion AAX_ePlugInCategory_Harmonic
 add_guitar_plugin(Valvula "Valvula" Val1 Distortion AAX_ePlugInCategory_Harmonic   plugins/Valvula/ValvulaPlugin.cpp)
 add_guitar_plugin(Eco     "Eco"     Eco1 Delay      AAX_ePlugInCategory_Delay      plugins/Eco/EcoPlugin.cpp)
 add_guitar_plugin(Mola    "Mola"    Mol1 Reverb     AAX_ePlugInCategory_Reverb     plugins/Mola/MolaPlugin.cpp)
-add_guitar_plugin(Rig     "Rig"     Rig1 Distortion AAX_ePlugInCategory_Harmonic   plugins/Rig/RigProcessor.cpp plugins/Rig/RigEditor.cpp
-                                                            plugins/Rig/RigPedalView.cpp plugins/Rig/RigSkin.cpp)
+add_guitar_plugin(Rig     "Rig"     Rig1 Distortion AAX_ePlugInCategory_Harmonic   plugins/Rig/RigProcessor.cpp plugins/Rig/RigEditor.cpp)
 
-# Ferramenta para gerar as imagens dos layouts do Rig (docs/). Desligada por padrão.
+# Ferramenta para gerar as imagens dos layouts (docs/). Desligada por padrão.
 option(GUITAR_PLUGINS_SNAPSHOT "Compila a ferramenta de imagens do Rig" OFF)
 if(GUITAR_PLUGINS_SNAPSHOT)
     # Usa o código já compilado do Rig (com os módulos do JUCE dentro dele).
-    add_executable(rig_snapshot tools/rig_snapshot.cpp)
-    target_include_directories(rig_snapshot PRIVATE $<TARGET_PROPERTY:Rig,INCLUDE_DIRECTORIES>)
-    target_compile_definitions(rig_snapshot PRIVATE $<TARGET_PROPERTY:Rig,COMPILE_DEFINITIONS>)
-    target_link_libraries(rig_snapshot PRIVATE Rig)
+    add_executable(layout_snapshot tools/layout_snapshot.cpp)
+    target_include_directories(layout_snapshot PRIVATE $<TARGET_PROPERTY:Rig,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(layout_snapshot PRIVATE $<TARGET_PROPERTY:Rig,COMPILE_DEFINITIONS>)
+    target_link_libraries(layout_snapshot PRIVATE Rig)
+    # A ferramenta espera a janela reagir entre um passo e outro.
+    target_compile_definitions(Rig PUBLIC JUCE_MODAL_LOOPS_PERMITTED=1)
 endif()

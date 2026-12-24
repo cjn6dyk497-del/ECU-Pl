@@ -12,6 +12,9 @@ struct BrasaDef
     static constexpr bool oversample = true;
     static constexpr const char* key = "brasa";
     static constexpr const char* displayName = "Brasa";
+    static constexpr const char* subtitle = "overdrive";
+    static constexpr int index = 1; // posição em rig::Pedal
+    static constexpr bool isAmp = false;
 
     static const std::vector<ParamSpec>& specs()
     {
@@ -24,8 +27,6 @@ struct BrasaDef
         };
         return s;
     }
-
-    static EditorStyle style() { return { "BRASA", "overdrive", 0xffe0603a, 5 }; }
 
     static Params toParams (const std::vector<float>& v, const HostInfo&)
     {

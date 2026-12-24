@@ -26,15 +26,6 @@ struct ParamSpec
     }
 };
 
-// Aparência da janela.
-struct EditorStyle
-{
-    const char* title;
-    const char* subtitle;
-    juce::uint32 accent; // cor ARGB
-    int columns;
-};
-
 // O que o host informa e alguns pedais usam (andamento para o delay sincronizado).
 struct HostInfo
 {
@@ -73,10 +64,12 @@ inline void addParams (juce::AudioProcessorValueTreeState::ParameterLayout& layo
     }
 }
 
+// Parâmetros de um pedal avulso, mais o bypass (o mesmo que o DAW mostra).
 inline juce::AudioProcessorValueTreeState::ParameterLayout makeLayout (const std::vector<ParamSpec>& specs)
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     addParams (layout, specs);
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "bypass", 1 }, "Bypass", false));
     return layout;
 }
 

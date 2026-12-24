@@ -26,6 +26,17 @@ inglês, como na maioria dos pedais e plugins.
 - **Voltar ao padrão**: duplo clique no knob.
 - A janela pode ser redimensionada; o layout acompanha em proporção.
 
+## Pedais avulsos
+
+Os seis efeitos também existem como plugins separados, com os mesmos três layouts:
+o pedal em pé (Workshop e Tweed) ou um módulo de rack (Studio); o Válvula vira
+cabeçote ou combo. A janela muda de tamanho com o layout, e a escolha é salva em cada
+instância do plugin. A chave do pedal é o próprio bypass do DAW, sem clique.
+
+| Workshop | Studio | Tweed |
+|---|---|---|
+| ![Pedais no Workshop](docs/pedais-workshop.png) | ![Pedais no Studio](docs/pedais-studio.png) | ![Pedais no Tweed](docs/pedais-tweed.png) |
+
 ## Os efeitos e suas variações
 
 | Efeito | O que é | Variações (*Voicing*) | Controles |
@@ -129,23 +140,24 @@ cmake --build build-tests
 ctest --test-dir build-tests
 ```
 
-Para regerar as imagens dos layouts em `docs/`, configure com
-`-DGUITAR_PLUGINS_SNAPSHOT=ON`, compile o alvo `rig_snapshot` e rode
-`rig_snapshot docs`.
+Para gerar imagens de todas as janelas nos três layouts (e testar a chave, o bypass e
+o layout salvo), configure com `-DGUITAR_PLUGINS_SNAPSHOT=ON`, compile o alvo
+`layout_snapshot` e rode `layout_snapshot <pasta>`.
 
 ## Estrutura
 
 ```
-common/dsp/                        filtros, linha de atraso
+common/dsp/                        filtros, linha de atraso, bypass
 common/plugin/ParamSpec.h          descrição de parâmetros
 common/plugin/ChannelFxProcessor.h processador comum dos pedais avulsos
-common/ui/KnobEditor.*             interface dos pedais avulsos
+common/ui/Skin.*, PedalView.*      os três layouts e o desenho de cada pedal
+common/ui/PedalEditor.*            janela dos pedais avulsos
 plugins/<Nome>/*Engine.h           motor de áudio de cada efeito (sem JUCE)
 plugins/<Nome>/<Nome>Def.h         parâmetros, variações e ligação com o motor
 plugins/Rig/RigEngine.h            cadeia reordenável (sem JUCE)
-plugins/Rig/RigSkin.*, RigPedalView.*, RigEditor.*   os três layouts
+plugins/Rig/RigEditor.*            janela do Rig
 tests/                             testes dos motores
-tools/rig_snapshot.cpp             imagens dos layouts
+tools/layout_snapshot.cpp          imagens e testes das janelas
 ```
 
 ## Limitações
@@ -153,4 +165,3 @@ tools/rig_snapshot.cpp             imagens dos layouts
 - AAX exige o SDK da Avid e, para o Pro Tools comum, assinatura da PACE.
 - Sem assinatura/notarização da Apple nem certificado de código no Windows.
 - A caixa do Válvula é feita com filtros, não com resposta ao impulso (IR) gravada.
-- Os pedais avulsos ainda usam a interface simples de knobs; os três layouts estão no Rig.

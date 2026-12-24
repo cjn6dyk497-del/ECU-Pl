@@ -10,6 +10,9 @@ struct DobraDef
     using Params = dobra::Params;
     static constexpr const char* key = "dobra";
     static constexpr const char* displayName = "Dobra";
+    static constexpr const char* subtitle = "stereo doubler";
+    static constexpr int index = 3; // posição em rig::Pedal
+    static constexpr bool isAmp = false;
 
     static const std::vector<ParamSpec>& specs()
     {
@@ -26,8 +29,6 @@ struct DobraDef
         };
         return s;
     }
-
-    static EditorStyle style() { return { "DOBRA", "stereo doubler", 0xffe0913a, 5 }; }
 
     static Params toParams (const std::vector<float>& v, const HostInfo&)
     {

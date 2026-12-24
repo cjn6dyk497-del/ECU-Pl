@@ -2,6 +2,8 @@
 
 using namespace skin;
 
+static_assert (numPedalColours == rig::numPedals);
+
 namespace
 {
 constexpr int W = RigEditor::logicalWidth;
@@ -22,8 +24,10 @@ public:
 
         for (int i = 0; i < rig::numPedals; ++i)
         {
-            auto v = std::make_unique<PedalView> (processor, i);
-            v->onMove = [this] (int pedal, int dir) { processor.movePedal (pedal, dir); refreshOrder(); };
+            auto v = std::make_unique<PedalView> (processor.state, pedalInfo()[static_cast<std::size_t> (i)],
+                                                  juce::String (pedalInfo()[static_cast<std::size_t> (i)].key) + "_",
+                                                  RigProcessor::onParamId (i), false);
+            v->onMove = [this, i] (int dir) { processor.movePedal (i, dir); refreshOrder(); };
             v->onPowerChanged = [this] { repaint(); };
             addAndMakeVisible (*v);
             views[static_cast<std::size_t> (i)] = std::move (v);
@@ -52,7 +56,7 @@ public:
             layoutBox.addItem (utf8 (skinName (s)), s + 1);
         layoutBox.setTitle ("Layout");
         layoutBox.onChange = [this] {
-            processor.setSkin (layoutBox.getSelectedId() - 1);
+            storeSkin (processor.state, layoutBox.getSelectedId() - 1);
             applySkin();
         };
         addAndMakeVisible (layoutBox);
@@ -66,7 +70,7 @@ public:
 
     void poll()
     {
-        if (processor.getSkin() != skinIndex)
+        if (loadSkin (processor.state) != skinIndex)
             applySkin();
         if (processor.getOrder() != order)
             refreshOrder();
@@ -122,14 +126,10 @@ private:
 
     void applySkin()
     {
-        skinIndex = processor.getSkin();
+        skinIndex = loadSkin (processor.state);
         lookAndFeel.setSkin (skinIndex);
         layoutBox.setSelectedId (skinIndex + 1, juce::dontSendNotification);
-        const auto& p = palette (skinIndex);
-        layoutBox.setColour (juce::ComboBox::backgroundColourId, skinIndex == estudio ? juce::Colour (0xff0a0a0a) : p.header.brighter (0.08f));
-        layoutBox.setColour (juce::ComboBox::outlineColourId, p.accent.withAlpha (0.6f));
-        layoutBox.setColour (juce::ComboBox::textColourId, p.accent);
-        layoutBox.setColour (juce::ComboBox::arrowColourId, p.accent);
+        styleLayoutBox (layoutBox, skinIndex);
 
         for (int i = 0; i < rig::numPedals; ++i)
         {
@@ -319,35 +319,7 @@ private:
 
     void paintOficinaBoard (juce::Graphics& g)
     {
-        // Pedalboard de madeira com veios.
-        const auto b = boardArea.toFloat();
-        g.setColour (juce::Colours::black.withAlpha (0.5f));
-        g.fillRoundedRectangle (b.translated (0.0f, 5.0f), 12.0f);
-        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff6e4a2c), b.getX(), b.getY(), juce::Colour (0xff4a301b), b.getX(), b.getBottom(), false));
-        g.fillRoundedRectangle (b, 12.0f);
-        {
-            juce::Graphics::ScopedSaveState s (g);
-            juce::Path clip;
-            clip.addRoundedRectangle (b, 12.0f);
-            g.reduceClipRegion (clip);
-            juce::Random rnd (7);
-            for (float y = b.getY(); y < b.getBottom(); y += 3.0f + rnd.nextFloat() * 4.0f)
-            {
-                juce::Path grain;
-                grain.startNewSubPath (b.getX(), y);
-                for (float x = b.getX(); x <= b.getRight(); x += 80.0f)
-                    grain.lineTo (x, y + std::sin (x * 0.004f + y * 0.05f) * 3.0f);
-                g.setColour ((rnd.nextBool() ? juce::Colours::black : juce::Colour (0xffc08a55)).withAlpha (0.08f + rnd.nextFloat() * 0.08f));
-                g.strokePath (grain, juce::PathStrokeType (0.8f + rnd.nextFloat() * 1.4f));
-            }
-            for (int i = 1; i < 3; ++i) // ripas
-            {
-                g.setColour (juce::Colours::black.withAlpha (0.35f));
-                g.drawHorizontalLine (static_cast<int> (b.getY() + b.getHeight() * static_cast<float> (i) / 3.0f), b.getX(), b.getRight());
-            }
-        }
-        g.setColour (juce::Colours::black.withAlpha (0.6f));
-        g.drawRoundedRectangle (b, 12.0f, 1.5f);
+        paintWood (g, boardArea.toFloat());
 
         // Posição do amp na cadeia.
         const auto s = ampSlot.toFloat();

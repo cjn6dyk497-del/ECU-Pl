@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 
+#include "../../common/ui/PedalInfo.h"
 #include "../Brasa/BrasaDef.h"
 #include "../Dobra/DobraDef.h"
 #include "../Eco/EcoDef.h"
@@ -11,17 +12,7 @@
 #include "../Valvula/ValvulaDef.h"
 #include "RigEngine.h"
 
-// Informações de cada pedal para o Rig: chave dos parâmetros, nome e cor.
-struct PedalInfo
-{
-    const char* key;
-    const char* name;
-    const char* subtitle;
-    const std::vector<ParamSpec>* specs;
-    juce::uint32 colour;
-    int columns;
-};
-
+// Os pedais do Rig, na ordem de rig::Pedal.
 const std::array<PedalInfo, rig::numPedals>& pedalInfo();
 
 class RigProcessor final : public juce::AudioProcessor
@@ -58,10 +49,6 @@ public:
     rig::Order getOrder() const;
     void setOrder (const rig::Order&);
     void movePedal (int pedal, int direction);
-
-    // Layout da janela (Oficina, Estúdio, Tweed), salvo junto com o projeto.
-    int getSkin() const;
-    void setSkin (int);
 
     // Picos de entrada e saída desde a última leitura (medidores da janela).
     float takeInputPeak()  { return inputPeak.exchange (0.0f); }

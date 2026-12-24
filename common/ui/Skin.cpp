@@ -1,7 +1,63 @@
-#include "RigSkin.h"
+#include "Skin.h"
 
 namespace skin
 {
+namespace
+{
+const juce::Identifier skinProperty { "skin" };
+}
+
+int loadSkin (const juce::AudioProcessorValueTreeState& s)
+{
+    return juce::jlimit (0, numSkins - 1, static_cast<int> (s.state.getProperty (skinProperty, 0)));
+}
+
+void storeSkin (juce::AudioProcessorValueTreeState& s, int index)
+{
+    s.state.setProperty (skinProperty, juce::jlimit (0, numSkins - 1, index), nullptr);
+}
+
+void styleLayoutBox (juce::ComboBox& box, int s)
+{
+    const auto& p = palette (s);
+    box.setColour (juce::ComboBox::backgroundColourId, s == estudio ? juce::Colour (0xff0a0a0a) : p.header.brighter (0.08f));
+    box.setColour (juce::ComboBox::outlineColourId, p.accent.withAlpha (0.6f));
+    box.setColour (juce::ComboBox::textColourId, p.accent);
+    box.setColour (juce::ComboBox::arrowColourId, p.accent);
+}
+
+void paintWood (juce::Graphics& g, juce::Rectangle<float> b)
+{
+    // Pedalboard de madeira com veios.
+    g.setColour (juce::Colours::black.withAlpha (0.5f));
+    g.fillRoundedRectangle (b.translated (0.0f, 5.0f), 12.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff6e4a2c), b.getX(), b.getY(), juce::Colour (0xff4a301b), b.getX(), b.getBottom(), false));
+    g.fillRoundedRectangle (b, 12.0f);
+    {
+        juce::Graphics::ScopedSaveState s (g);
+        juce::Path clip;
+        clip.addRoundedRectangle (b, 12.0f);
+        g.reduceClipRegion (clip);
+        juce::Random rnd (7);
+        for (float y = b.getY(); y < b.getBottom(); y += 3.0f + rnd.nextFloat() * 4.0f)
+        {
+            juce::Path grain;
+            grain.startNewSubPath (b.getX(), y);
+            for (float x = b.getX(); x < b.getRight() + 80.0f; x += 80.0f)
+                grain.lineTo (x, y + std::sin (x * 0.004f + y * 0.05f) * 3.0f);
+            g.setColour ((rnd.nextBool() ? juce::Colours::black : juce::Colour (0xffc08a55)).withAlpha (0.08f + rnd.nextFloat() * 0.08f));
+            g.strokePath (grain, juce::PathStrokeType (0.8f + rnd.nextFloat() * 1.4f));
+        }
+        for (int i = 1; i < 3; ++i) // ripas
+        {
+            g.setColour (juce::Colours::black.withAlpha (0.35f));
+            g.drawHorizontalLine (static_cast<int> (b.getY() + b.getHeight() * static_cast<float> (i) / 3.0f), b.getX(), b.getRight());
+        }
+    }
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.drawRoundedRectangle (b, 12.0f, 1.5f);
+}
+
 SkinLookAndFeel::SkinLookAndFeel()
 {
     setSkin (oficina);

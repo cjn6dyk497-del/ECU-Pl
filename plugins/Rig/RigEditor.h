@@ -1,6 +1,7 @@
 #pragma once
 
-#include "RigPedalView.h"
+#include "../../common/ui/PedalView.h"
+#include "RigProcessor.h"
 
 // Janela do Rig. Tudo é desenhado numa área lógica de 1280x880 e escalado para o
 // tamanho da janela, então o layout é idêntico em qualquer tamanho.

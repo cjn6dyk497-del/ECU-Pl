@@ -10,6 +10,9 @@ struct MolaDef
     static constexpr bool oversample = false;
     static constexpr const char* key = "mola";
     static constexpr const char* displayName = "Mola";
+    static constexpr const char* subtitle = "spring reverb";
+    static constexpr int index = 5; // posição em rig::Pedal
+    static constexpr bool isAmp = false;
 
     static const std::vector<ParamSpec>& specs()
     {
@@ -23,8 +26,6 @@ struct MolaDef
         };
         return s;
     }
-
-    static EditorStyle style() { return { "MOLA", "spring reverb", 0xffd07a45, 3 }; }
 
     static Params toParams (const std::vector<float>& v, const HostInfo&)
     {

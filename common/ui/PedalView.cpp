@@ -1,4 +1,4 @@
-#include "RigPedalView.h"
+#include "PedalView.h"
 
 using namespace skin;
 
@@ -113,14 +113,13 @@ void Footswitch::paintButton (juce::Graphics& g, bool over, bool down)
 }
 
 //==============================================================================
-PedalView::PedalView (RigProcessor& p, int pedalIndex)
-    : processor (p), pedal (pedalIndex), info (pedalInfo()[static_cast<std::size_t> (pedalIndex)])
+PedalView::PedalView (juce::AudioProcessorValueTreeState& state, const PedalInfo& pedalInfo, const juce::String& idPrefix,
+                      const juce::String& powerParamId, bool powerIsBypass)
+    : info (pedalInfo), pedal (pedalInfo.index)
 {
-    const juce::String prefix = juce::String (info.key) + "_";
-
     for (const auto& spec : *info.specs)
     {
-        const auto id = prefix + spec.id;
+        const auto id = idPrefix + spec.id;
         if (spec.isChoice())
         {
             auto c = std::make_unique<Choice>();
@@ -139,7 +138,7 @@ PedalView::PedalView (RigProcessor& p, int pedalIndex)
                     addAndMakeVisible (*b);
                     c->buttons.push_back (std::move (b));
                 }
-                auto* param = processor.state.getParameter (id);
+                auto* param = state.getParameter (id);
                 c->attachment = std::make_unique<juce::ParameterAttachment> (*param, [cp = c.get()] (float v) {
                     const int index = juce::roundToInt (v);
                     for (int i = 0; i < static_cast<int> (cp->buttons.size()); ++i)
@@ -153,7 +152,7 @@ PedalView::PedalView (RigProcessor& p, int pedalIndex)
                 c->combo->addItemList (names, 1);
                 c->combo->setTitle (utf8 (spec.name));
                 addAndMakeVisible (*c->combo);
-                c->comboAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (processor.state, id, *c->combo);
+                c->comboAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (state, id, *c->combo);
             }
             choices.push_back (std::move (c));
             continue;
@@ -165,7 +164,7 @@ PedalView::PedalView (RigProcessor& p, int pedalIndex)
         k->slider.setTitle (utf8 (spec.name));
         k->slider.setRotaryParameters (juce::degreesToRadians (-135.0f) + juce::MathConstants<float>::twoPi,
                                        juce::degreesToRadians (135.0f) + juce::MathConstants<float>::twoPi, true);
-        k->attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.state, id, k->slider);
+        k->attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, id, k->slider);
         k->slider.setDoubleClickReturnValue (true, spec.defaultValue);
         k->name.setText (upper (utf8 (spec.label)), juce::dontSendNotification);
         k->name.setJustificationType (juce::Justification::centred);
@@ -182,13 +181,16 @@ PedalView::PedalView (RigProcessor& p, int pedalIndex)
     }
 
     power.setTitle ("Toggle " + utf8 (info.name));
-    powerAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
-        processor.state, RigProcessor::onParamId (pedal), power);
-    power.onStateChange = [this] {
+    powerAttachment = std::make_unique<juce::ParameterAttachment> (*state.getParameter (powerParamId), [this, powerIsBypass] (float v) {
+        power.setToggleState ((v >= 0.5f) != powerIsBypass, juce::dontSendNotification);
         repaint();
         if (onPowerChanged)
             onPowerChanged();
+    });
+    power.onClick = [this, powerIsBypass] {
+        powerAttachment->setValueAsCompleteGesture (power.getToggleState() != powerIsBypass ? 1.0f : 0.0f);
     };
+    powerAttachment->sendInitialUpdate();
     addAndMakeVisible (power);
 
     for (auto* b : { &moveUp, &moveDown })
@@ -198,8 +200,8 @@ PedalView::PedalView (RigProcessor& p, int pedalIndex)
     }
     moveUp.setTitle ("Move " + utf8 (info.name) + " earlier");
     moveDown.setTitle ("Move " + utf8 (info.name) + " later");
-    moveUp.onClick = [this] { if (onMove) onMove (pedal, -1); };
-    moveDown.onClick = [this] { if (onMove) onMove (pedal, 1); };
+    moveUp.onClick = [this] { if (onMove) onMove (-1); };
+    moveDown.onClick = [this] { if (onMove) onMove (1); };
 }
 
 PedalView::~PedalView() = default;
@@ -210,8 +212,8 @@ void PedalView::setLook (int s, Shape newShape)
     shape = newShape;
     power.skinIndex = s;
     power.compact = false;
-    moveUp.setVisible (shape == Shape::rack);
-    moveDown.setVisible (shape == Shape::rack);
+    moveUp.setVisible (shape == Shape::rack && onMove != nullptr);
+    moveDown.setVisible (shape == Shape::rack && onMove != nullptr);
     applyColours();
     resized();
     repaint();

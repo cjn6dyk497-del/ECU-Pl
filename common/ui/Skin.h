@@ -1,16 +1,18 @@
 #pragma once
 
-#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_audio_processors/juce_audio_processors.h>
 
-#include "RigEngine.h"
+#include <array>
 
-// Três layouts para o Rig, que o usuário troca na própria janela:
-//   Oficina: pedais martelados sobre madeira, cabeçote de painel dourado.
-//   Estúdio: módulos de rack em aço escovado, chaves de alavanca, VU.
+// Três layouts para o Rig e os pedais avulsos, trocados na própria janela:
+//   Oficina (Workshop): pedais martelados sobre madeira, cabeçote de painel dourado.
+//   Estúdio (Studio): módulos de rack em aço escovado, chaves de alavanca, VU.
 //   Tweed:   combo de tweed com painel cromado, pedais em laca creme.
 namespace skin
 {
 enum Skin { oficina = 0, estudio, tweed, numSkins };
+
+constexpr int numPedalColours = 6; // mesma ordem de rig::Pedal
 
 inline const char* skinName (int s)
 {
@@ -26,7 +28,7 @@ struct Palette
     juce::Colour knobBody, knobPointer, knobOnPanel;  // knobOnPanel: knob do amp
     juce::Colour pillBackground, pillText, pillOn, pillOnText;
     KnobStyle knobStyle;
-    std::array<juce::Colour, rig::numPedals> pedal;   // cor de cada gabinete
+    std::array<juce::Colour, numPedalColours> pedal;   // cor de cada gabinete
     juce::String titleFont;
     bool titleItalic;
 };
@@ -91,6 +93,15 @@ inline juce::Font smallCaps (float height, float kerning = 0.12f)
 {
     return juce::Font (juce::FontOptions (sans(), height, juce::Font::bold).withKerningFactor (kerning));
 }
+
+// Layout guardado no estado do plugin (vai junto com o projeto do DAW).
+int loadSkin (const juce::AudioProcessorValueTreeState&);
+void storeSkin (juce::AudioProcessorValueTreeState&, int);
+
+void styleLayoutBox (juce::ComboBox&, int skinIndex);
+
+// Tábua de madeira com veios (fundo do layout Workshop).
+void paintWood (juce::Graphics&, juce::Rectangle<float>);
 
 // Desenho dos controles conforme o layout escolhido.
 class SkinLookAndFeel final : public juce::LookAndFeel_V4
