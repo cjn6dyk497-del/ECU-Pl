@@ -90,11 +90,16 @@ gera os plugins para macOS, Windows e Linux. Abra a execução mais recente e ba
 3. No Ableton: *Settings → Plug-ins*, ligue *Use VST3 Plug-in System Folders* e/ou
    *Use Audio Units*, e clique em *Rescan*.
 
-### Pro Tools como insert, com o Waves StudioRack
+### Pro Tools como insert, com o StudioVerse (Waves)
 
-O jeito mais prático. O **StudioRack** (gratuito, da Waves) é um plugin AAX assinado que
-abre VST3 de qualquer marca. Coloque-o no insert da trilha, mono ou estéreo, e carregue o
-Rig ou um pedal dentro dele. Os ajustes ficam salvos na sessão.
+O jeito mais prático. O **StudioVerse Audio Effects** (gratuito, antigo StudioRack) é um
+plugin AAX assinado que abre VST3 de qualquer marca:
+
+1. Copie os `.vst3` para `/Library/Audio/Plug-Ins/VST3/`, a pasta onde ele procura.
+2. No **Waves Central**, em *Install Products → All Products*, instale só o **StudioVerse
+   Audio Effects** (não a demo).
+3. No Pro Tools, abra-o num insert e, no menu da barra, use *VST3 → Scan Plugins*.
+4. Clique no **+** de um espaço vazio e escolha o Rig ou um pedal, em *VST3*.
 
 ### Pro Tools com o app avulso (Mac)
 
