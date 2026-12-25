@@ -1,1 +1,168 @@
-# ECU-Pl
+# Plugins de guitarra
+
+Uma cadeia de guitarra completa (**Rig**) e seis pedais avulsos, em VST3, AU (Mac),
+AAX (Pro Tools, ver abaixo) e versão standalone. Feitos em C++ com
+[JUCE](https://juce.com). Todos aceitam guitarra mono ou estéreo.
+
+## Rig: a cadeia inteira num plugin só
+
+O Rig junta os seis efeitos numa cadeia que você reordena como quiser. Cada pedal
+tem chave de liga/desliga (com transição suave, sem clique) e todos os controles
+dos pedais avulsos. A ordem da cadeia, o layout e os ajustes são salvos com o
+projeto do DAW.
+
+A janela tem **três layouts**, escolhidos em *Layout* no canto superior direito. Os
+controles e o som são os mesmos; muda só a aparência. Todos os controles estão em
+inglês, como na maioria dos pedais e plugins.
+
+| Workshop | Studio | Tweed |
+|---|---|---|
+| ![Workshop](docs/rig-workshop.png) | ![Studio](docs/rig-studio.png) | ![Tweed](docs/rig-tweed.png) |
+| Pedais martelados sobre madeira, cabeçote com painel dourado | Módulos de rack em aço escovado, VUs de ponteiro, chaves de alavanca | Combo de tweed com painel cromado, pedais em laca creme |
+
+- **Mudar a ordem**: setas ‹ › na faixa *Signal chain* (Workshop e Tweed) ou ▲ ▼ à
+  esquerda de cada módulo (Studio).
+- **Ligar/desligar**: chave de pisar do pedal, ou clique no nome dele na cadeia.
+- **Voltar ao padrão**: duplo clique no knob.
+- A janela pode ser redimensionada; o layout acompanha em proporção.
+
+## Pedais avulsos
+
+Os seis efeitos também existem como plugins separados, com os mesmos três layouts:
+o pedal em pé (Workshop e Tweed) ou um módulo de rack (Studio); o Válvula vira
+cabeçote ou combo. A janela muda de tamanho com o layout, e a escolha é salva em cada
+instância do plugin. A chave do pedal é o próprio bypass do DAW, sem clique.
+
+| Workshop | Studio | Tweed |
+|---|---|---|
+| ![Pedais no Workshop](docs/pedais-workshop.png) | ![Pedais no Studio](docs/pedais-studio.png) | ![Pedais no Tweed](docs/pedais-tweed.png) |
+
+## Os efeitos e suas variações
+
+| Efeito | O que é | Variações (*Voicing*) | Controles |
+|---|---|---|---|
+| **Faísca** | Fuzz | Silicon, Germanium (mais redondo), Torn (com oitava acima) | Fuzz, Tone, Starve, Level |
+| **Brasa** | Overdrive | Smooth, Classic, Hot (mais ganho e médios) | Drive, Tight, Tone, Level |
+| **Válvula** | Amplificador com caixa | Channel: Clean, Crunch, Lead · Cab: 4x12, 2x12, 1x12 | Gain, Bass, Middle, Treble, Presence, Master, Cab mix, Level |
+| **Dobra** | Doubler estéreo | Natural, Wide, Chorus | Detune, Delay, Motion, Width, Low cut, High cut, Mix, Output |
+| **Eco** | Delay | Tape (wow/flutter, satura), Analog (escurece a cada repetição), Digital (limpo) | Time ou Sync com o andamento do DAW, Feedback, Mix, Tone, Mod, Output |
+| **Mola** | Reverb de mola | 2 springs, 3 springs, Long | Mix, Decay, Tone, Drip, Output |
+
+Ordem padrão do Rig: **Faísca → Brasa → Válvula → Dobra → Eco → Mola**.
+
+### Como funcionam
+
+- **Faísca**: ganho muito alto em estágios de corte assimétricos. "Starve" imita bateria
+  fraca: sinais fracos somem e o som engasga.
+- **Brasa**: corte de graves antes da saturação ("Tight"), realce de médios e
+  saturação suave levemente assimétrica.
+- **Válvula**: pré-amp de dois estágios, EQ de 3 bandas (5 = plano), power amp
+  saturável pelo "Master", "Presence" e caixa feita com filtros. Se você usa um
+  carregador de IR, coloque "Cab mix" em 0.
+- **Dobra**: duas vozes de micro-pitch (uma sobe, outra desce alguns cents), cada uma
+  com atraso e movimento próprios. Os graves ficam no centro.
+- **Eco**: linha de atraso com filtros e saturação dentro da realimentação; no modo
+  Tape o tempo "escorrega" quando você gira o knob, como numa fita de verdade.
+- **Mola**: cada mola é uma cadeia de filtros passa-tudo dispersivos (o "boing"
+  característico) com atraso e decaimento próprios; "Drip" realça o respingo.
+
+Faísca, Brasa, Válvula e o Rig rodam com sobreamostragem 4x para a distorção não
+criar chiado metálico. Isso adiciona 4 samples de latência, que o plugin informa ao
+DAW para ele compensar.
+
+## Baixar os plugins prontos
+
+Cada envio para o GitHub dispara o fluxo **Compilar plugins** (aba *Actions*), que
+gera os plugins para macOS, Windows e Linux. Abra a execução mais recente e baixe
+`plugins-macOS`, `plugins-Windows` ou `plugins-Linux` em *Artifacts*.
+
+### Instalar no Mac (Ableton Live e outros)
+
+1. Baixe `plugins-macOS` (precisa estar conectado ao GitHub) e abra o
+   `Plugins-Guitarra-Mac.zip` que vem dentro. Copie os `.vst3` para `~/Library/Audio/Plug-Ins/VST3/` e os `.component` (AU)
+   para `~/Library/Audio/Plug-Ins/Components/`.
+2. Os plugins não têm assinatura da Apple (só assinatura local). Como foram baixados
+   da internet, o macOS bloqueia. Para liberar os que **você mesmo compilou aqui**:
+
+   ```bash
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/*.vst3 ~/Library/Audio/Plug-Ins/Components/*.component
+   ```
+3. No Ableton: *Settings → Plug-ins*, ligue *Use VST3 Plug-in System Folders* e/ou
+   *Use Audio Units*, e clique em *Rescan*.
+
+### Pro Tools (AAX)
+
+O Pro Tools só carrega plugins AAX. Para gerá-los:
+
+1. Crie uma conta de desenvolvedor na Avid e baixe o **AAX SDK** (gratuito, mas não
+   pode ser redistribuído, por isso não está neste repositório).
+2. Compile apontando para ele:
+
+   ```bash
+   cmake -B build -DCMAKE_BUILD_TYPE=Release -DAAX_SDK_PATH=/caminho/para/aax-sdk
+   cmake --build build --config Release --parallel 4
+   ```
+3. Copie os `.aaxplugin` para `/Library/Application Support/Avid/Audio/Plug-Ins/`.
+
+O Pro Tools comum só abre plugins AAX **assinados** pela PACE (ferramenta
+*wraptool*, com conta e iLok). Para testar antes da assinatura, use o **Pro Tools
+Developer**, que a Avid fornece junto com o SDK e carrega plugins sem assinatura.
+
+### Instalar no Windows
+
+Copie as pastas `.vst3` para `C:\Program Files\Common Files\VST3\` e reabra o DAW.
+
+### Linux
+
+Copie as pastas `.vst3` para `~/.vst3/`.
+
+## Compilar você mesmo
+
+Precisa de CMake 3.22+ e um compilador C++17 (Xcode no Mac, Visual Studio 2022 no
+Windows). O JUCE é baixado sozinho na primeira configuração.
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel 4
+ctest --test-dir build -C Release
+```
+
+Os plugins ficam em `build/<Plugin>_artefacts/Release/`. No Mac são gerados binários
+universais (Apple silicon e Intel).
+
+No Linux, instale antes as bibliotecas listadas no passo "Dependências (Linux)" de
+`.github/workflows/build.yml`.
+
+Só para rodar os testes dos motores de áudio (sem JUCE):
+
+```bash
+cmake -B build-tests -DGUITAR_PLUGINS_BUILD_PLUGINS=OFF
+cmake --build build-tests
+ctest --test-dir build-tests
+```
+
+Para gerar imagens de todas as janelas nos três layouts (e testar a chave, o bypass e
+o layout salvo), configure com `-DGUITAR_PLUGINS_SNAPSHOT=ON`, compile o alvo
+`layout_snapshot` e rode `layout_snapshot <pasta>`.
+
+## Estrutura
+
+```
+common/dsp/                        filtros, linha de atraso, bypass
+common/plugin/ParamSpec.h          descrição de parâmetros
+common/plugin/ChannelFxProcessor.h processador comum dos pedais avulsos
+common/ui/Skin.*, PedalView.*      os três layouts e o desenho de cada pedal
+common/ui/PedalEditor.*            janela dos pedais avulsos
+plugins/<Nome>/*Engine.h           motor de áudio de cada efeito (sem JUCE)
+plugins/<Nome>/<Nome>Def.h         parâmetros, variações e ligação com o motor
+plugins/Rig/RigEngine.h            cadeia reordenável (sem JUCE)
+plugins/Rig/RigEditor.*            janela do Rig
+tests/                             testes dos motores
+tools/layout_snapshot.cpp          imagens e testes das janelas
+```
+
+## Limitações
+
+- AAX exige o SDK da Avid e, para o Pro Tools comum, assinatura da PACE.
+- Sem assinatura/notarização da Apple nem certificado de código no Windows.
+- A caixa do Válvula é feita com filtros, não com resposta ao impulso (IR) gravada.
