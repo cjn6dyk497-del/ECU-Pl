@@ -49,6 +49,28 @@ jobs:
             codesign --force --deep -s - "$b"
           done
 
+      # Confere o que faria o macOS recusar os plugins e abre cada AU de verdade.
+      - name: Conferir plugins (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -e
+          for b in build/*_artefacts/Release/VST3/*.vst3 build/*_artefacts/Release/AU/*.component build/*_artefacts/Release/Standalone/*.app; do
+            exe=$(ls "$b"/Contents/MacOS/*)
+            codesign --verify --deep --strict "$b"
+            lipo "$exe" -verify_arch arm64 x86_64
+            min=$(otool -l "$exe" | awk '/minos/ {print $2}' | sort -u | tr '\n' ' ')
+            echo "$(basename "$b"): macOS minimo $min"
+            [ "$min" = "11.0 " ]
+          done
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R build/*_artefacts/Release/AU/*.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          sleep 3
+          for code in Rig1 Fai1 Bra1 Val1 Dob1 Eco1 Mol1; do
+            auval -v aufx $code Gtpl > auval.log 2>&1 || { tail -60 auval.log; echo "auval falhou: $code"; exit 1; }
+            echo "auval $code: ok"
+          done
+
       - name: Juntar arquivos
         shell: bash
         run: |
