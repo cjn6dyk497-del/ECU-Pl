@@ -175,7 +175,7 @@ private:
     }
 
     // A harmonia nas pentatônicas usa a escala completa, para a terça ser uma terça.
-    int harmonyScale() const { return scale == majorPenta ? static_cast<int> (major) : scale == minorPenta ? static_cast<int> (minor) : scale; }
+    int harmonyScale() const { return scale == majorPenta ? static_cast<int> (majorScale) : scale == minorPenta ? static_cast<int> (minorScale) : scale; }
 
     // Nota da escala mais próxima. Só troca de nota passando 0,15 st do meio do caminho.
     int nearest (double note, int scaleIndex, int current) const
@@ -523,7 +523,7 @@ private:
     bool prepared = false, snapNext = true;
     std::int64_t now = 0;
 
-    int key = 0, scale = major;
+    int key = 0, scale = majorScale;
     TuneParams tune;
     PitchParams pitch;
     HarmonyParams harmony;

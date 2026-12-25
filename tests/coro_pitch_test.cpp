@@ -633,12 +633,12 @@ void testHarmony()
     };
     struct Case { int note, interval, scale, key, semitones; const char* name; };
     const Case cases[] = {
-        { 60, thirdUp, major, 0, 4, "dó maior, dó, 3ª acima = maior" }, { 62, thirdUp, major, 0, 3, "dó maior, ré, 3ª acima = menor" },
-        { 59, fifthUp, major, 0, 6, "dó maior, si, 5ª diminuta" },      { 64, thirdDown, major, 0, -4, "dó maior, mi, 3ª abaixo = maior" },
-        { 57, thirdUp, minor, 9, 3, "lá menor, lá, 3ª acima = menor" }, { 64, thirdUp, harmonicMinor, 9, 4, "lá menor harmônica, mi, 3ª = maior" },
-        { 67, sixthUp, major, 7, 9, "sol maior, sol, 6ª maior" },       { 60, thirdUp, majorPenta, 0, 4, "pentatônica, dó, 3ª de verdade" },
-        { 65, fourthUp, major, 0, 6, "dó maior, fá, 4ª aumentada" },    { 60, octaveDown, chromatic, 0, -12, "cromática, 8ª abaixo" },
-        { 60, sixthDown, major, 0, -8, "dó maior, dó, 6ª abaixo" },     { 61, fifthUp, chromatic, 0, 7, "cromática, 5ª" } };
+        { 60, thirdUp, majorScale, 0, 4, "dó maior, dó, 3ª acima = maior" }, { 62, thirdUp, majorScale, 0, 3, "dó maior, ré, 3ª acima = menor" },
+        { 59, fifthUp, majorScale, 0, 6, "dó maior, si, 5ª diminuta" },      { 64, thirdDown, majorScale, 0, -4, "dó maior, mi, 3ª abaixo = maior" },
+        { 57, thirdUp, minorScale, 9, 3, "lá menor, lá, 3ª acima = menor" }, { 64, thirdUp, harmonicMinor, 9, 4, "lá menor harmônica, mi, 3ª = maior" },
+        { 67, sixthUp, majorScale, 7, 9, "sol maior, sol, 6ª maior" },       { 60, thirdUp, majorPenta, 0, 4, "pentatônica, dó, 3ª de verdade" },
+        { 65, fourthUp, majorScale, 0, 6, "dó maior, fá, 4ª aumentada" },    { 60, octaveDown, chromatic, 0, -12, "cromática, 8ª abaixo" },
+        { 60, sixthDown, majorScale, 0, -8, "dó maior, dó, 6ª abaixo" },     { 61, fifthUp, chromatic, 0, 7, "cromática, 5ª" } };
     double worst = 0;
     for (const auto& c : cases)
     {
@@ -651,8 +651,8 @@ void testHarmony()
     check (worst <= 6, "12 intervalos no grau certo da escala: pior erro " + num (worst, 2) + " cents");
 
     // Voz 30 cents abaixo: sem Tune a harmonia acompanha a voz; com Tune sai afinada.
-    const double loose = cents (measureHz (single (60, thirdUp, major, 0, -0.3, false), fs, 0.36, hz (63.7)), hz (63.7));
-    const double tight = cents (measureHz (single (60, thirdUp, major, 0, -0.3, true), fs, 0.36, hz (64)), hz (64));
+    const double loose = cents (measureHz (single (60, thirdUp, majorScale, 0, -0.3, false), fs, 0.36, hz (63.7)), hz (63.7));
+    const double tight = cents (measureHz (single (60, thirdUp, majorScale, 0, -0.3, true), fs, 0.36, hz (64)), hz (64));
     check (std::abs (loose) < 6 && std::abs (tight) < 6, "harmonia segue a voz (" + num (loose) + ") ou a nota corrigida (" + num (tight) + " cents)");
 
     // Estéreo original preservado: L e R diferentes, a parte lateral (L-R) sai intacta.

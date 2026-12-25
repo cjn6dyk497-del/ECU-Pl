@@ -340,7 +340,7 @@ void testVocoder()
     }
     const auto noise = white (fs, 0.4, 3.0);
     struct Case { int key, scale; std::vector<int> notes; const char* name; };
-    for (const auto& c : { Case { 0, major, { 48, 52, 55, 60 }, "C maior" }, Case { 9, minor, { 45, 48, 52, 57 }, "A menor" }, Case { 5, chromatic, { 53, 60, 65 }, "F cromática (tônica e quinta)" } })
+    for (const auto& c : { Case { 0, majorScale, { 48, 52, 55, 60 }, "C maior" }, Case { 9, minorScale, { 45, 48, 52, 57 }, "A menor" }, Case { 5, chromatic, { 53, 60, 65 }, "F cromática (tônica e quinta)" } })
     {
         o.context.key = c.key;
         o.context.scale = c.scale;
@@ -449,7 +449,7 @@ void testVocoder()
                                                     { "sussurro -12", [] (VocoderParams& q) { q.mode = vocoderWhisper; q.formant = -12; q.tone = 0; } },
                                                     { "drone", [] (VocoderParams& q) { q.mode = vocoderDrone; q.detail = 0; } } }, true);
     clicks<Vocoder, VocoderParams> ("Vocoder", p, { { "modo", [] (VocoderParams& q, Context&) { q.mode = vocoderFollow; } },
-                                                    { "tom", [] (VocoderParams&, Context& c) { c.key = 5; c.scale = minor; } },
+                                                    { "tom", [] (VocoderParams&, Context& c) { c.key = 5; c.scale = minorScale; } },
                                                     { "formant", [] (VocoderParams& q, Context&) { q.formant = -9; } },
                                                     { "tone", [] (VocoderParams& q, Context&) { q.tone = 1; } },
                                                     { "mix", [] (VocoderParams& q, Context&) { q.mix = 0; } } }, steady (fs, 220, 0.3, 2.0), {});

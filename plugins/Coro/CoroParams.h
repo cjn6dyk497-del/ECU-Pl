@@ -9,7 +9,7 @@ namespace coro
 // que analisa a voz uma vez e tem uma única latência.
 enum Effect { tune = 0, pitch, harmony, doubler, vocoder, grit, radio, chop, reverse, halo, numEffects };
 
-enum Scale { major = 0, minor, harmonicMinor, majorPenta, minorPenta, chromatic, numScales };
+enum Scale { majorScale = 0, minorScale, harmonicMinor, majorPenta, minorPenta, chromatic, numScales };
 
 // Intervalos das vozes de harmonia, em graus da escala (na cromática, em semitons equivalentes).
 enum Interval { voiceOff = 0, octaveDown, sixthDown, fifthDown, fourthDown, thirdDown, unison,
@@ -19,7 +19,7 @@ enum Interval { voiceOff = 0, octaveDown, sixthDown, fifthDown, fourthDown, thir
 struct Context
 {
     int key = 0;             // 0 = C ... 11 = B
-    int scale = major;
+    int scale = majorScale;
     double bpm = 120.0;
     double ppq = 0.0;        // posição do DAW no início do bloco, em semínimas
     bool playing = false;    // parado: Chop e Reverse contam o próprio tempo

@@ -232,7 +232,7 @@ private:
         if (mode == vocoderChord)
         {
             const double root = key + (key >= 7 ? 36.0 : 48.0);
-            const bool minorThird = scale == minor || scale == harmonicMinor || scale == minorPenta;
+            const bool minorThird = scale == minorScale || scale == harmonicMinor || scale == minorPenta;
             const double third = scale == chromatic ? 7.0 : (minorThird ? 3.0 : 4.0); // cromática: só tônica e quinta
             add (root - 12.0, -3.0, 0.55, -0.1); add (root - 12.0, 3.0, 0.55, 0.1);
             add (root, -6.0, 0.8, -0.5);         add (root, 6.0, 0.8, 0.5);
