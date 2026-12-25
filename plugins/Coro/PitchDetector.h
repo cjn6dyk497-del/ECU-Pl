@@ -94,9 +94,8 @@ public:
         numMarks = 0;
         tracking = false;
         last = Frame();
-        heldFrames = 0;
+        numPaths = 0;
         pending = 0;
-        sinceVoiced = 1000;
     }
 
     int decimation() const { return factor; }
@@ -131,6 +130,8 @@ public:
         double lag = 0.0, clarity = 0.0;
         if (meanSquare > 1.0e-7) // -70 dBFS
             findPeriod (lag, clarity);
+        else
+            numPaths = 0;
 
         // Histerese: mais exigente para começar do que para continuar.
         const bool wasVoiced = last.voiced;
@@ -149,7 +150,6 @@ public:
         f.voiced = voiced;
         f.clarity = static_cast<float> (clarity);
         f.period = voiced ? lag * factor : 0.0;
-        sinceVoiced = voiced ? 0 : std::min (sinceVoiced + 1, 1000);
         if (voiced)
             lastLag = lag;
         last = f;
@@ -236,6 +236,64 @@ private:
         return count < 2 || lowestLong > highestShort;
     }
 
+    static int peakOf (const int* peaks, int numPeaks, int lag)
+    {
+        for (int i = 0; i < numPeaks; ++i)
+            if (peaks[i] == lag)
+                return i;
+        return 0;
+    }
+
+    // Continuidade: cada pico é um caminho com pontos acumulados. Mudar de período custa
+    // caro, então a nota só salta quando a prova a favor da outra se sustenta por vários
+    // quadros. Vozes roucas ou com ciclos alternados (forte, fraco, forte...) repetem melhor
+    // de dois em dois ciclos por algumas dezenas de ms, e não podem cair uma oitava por isso.
+    // Um salto cantado muda os picos de vez e vence em poucos quadros.
+    int followPath (const int* peaks, const float* heights, int numPeaks, int chosen, float best)
+    {
+        // Custos em pontos; cada quadro (~2,7 ms) rende a diferença de altura entre os picos.
+        // Com 0,2 de diferença, uma oitava abaixo precisa de ~90 ms; um salto cantado, com
+        // a nota antiga quase sumida, costuma levar de 20 a 40 ms.
+        constexpr float costDown = 7.0f, costUp = 1.5f, multiple = 0.25f, shorter = 0.02f;
+        std::array<float, 64> next {};
+        float top = -1.0e9f;
+        int winner = chosen;
+        for (int i = 0; i < numPeaks; ++i)
+        {
+            // Pico mais longo que o escolhido costuma ser só um múltiplo dele.
+            const float local = i == chosen ? 0.0f : std::min (heights[i] - best, i > chosen ? -multiple : -shorter);
+            float previous = numPaths > 0 ? -10.0f : 0.0f;
+            for (int k = 0; k < numPaths; ++k)
+            {
+                const auto p = static_cast<std::size_t> (k);
+                const float octaves = std::log2 (static_cast<float> (peaks[i]) / pathLag[p]);
+                const float size = std::abs (octaves);
+                const float cost = size < 0.10f ? 0.0f : std::min (1.0f, size) * (octaves > 0 ? costDown : costUp);
+                previous = std::max (previous, pathScore[p] - cost);
+            }
+            const float total = previous + local;
+            next[static_cast<std::size_t> (i)] = total;
+            if (total > top)
+            {
+                top = total;
+                winner = i;
+            }
+        }
+        numPaths = numPeaks;
+        for (int i = 0; i < numPeaks; ++i)
+        {
+            pathLag[static_cast<std::size_t> (i)] = static_cast<float> (peaks[i]);
+            pathScore[static_cast<std::size_t> (i)] = next[static_cast<std::size_t> (i)] - top;
+        }
+        return winner;
+    }
+
+    void fadePaths()
+    {
+        for (int i = 0; i < numPaths; ++i)
+            pathScore[static_cast<std::size_t> (i)] *= 0.97f;
+    }
+
     void findPeriod (double& lagOut, double& clarityOut)
     {
         for (int lag = 1; lag <= maxLag + 1; ++lag)
@@ -268,8 +326,11 @@ private:
                 best = std::max (best, height);
             }
         }
-        if (numPeaks == 0)
+        if (numPeaks == 0 || best < 0.6f)
+        {
+            fadePaths(); // trecho sem altura: esquece a nota anterior aos poucos
             return;
+        }
 
         // O primeiro pico quase tão bom quanto o melhor. A tolerância encolhe em som
         // limpo: aí um 2º harmônico forte (oitava acima) fica visivelmente pior.
@@ -283,31 +344,9 @@ private:
                 chosen = peaks[k];
         }
 
-        // Um salto brusco só vale se durar: segura o período anterior por alguns quadros.
-        if (sinceVoiced < 3 && std::abs (chosen - lastLag) > 0.18 * lastLag)
-        {
-            // Descer de oitava exige mais prova: se a nota anterior continua clara, espera mais.
-            const bool down = chosen > lastLag;
-            int near = 0, patience = 4;
-            for (int i = 0; i < numPeaks; ++i)
-            {
-                const int p = peaks[static_cast<std::size_t> (i)];
-                if (std::abs (p - lastLag) < 0.12 * lastLag && heights[static_cast<std::size_t> (i)] > best - 0.25f)
-                {
-                    near = p;
-                    patience = down && heights[static_cast<std::size_t> (i)] > best - 0.10f ? 15 : 4;
-                }
-            }
-            if (near > 0 && heldFrames < patience)
-            {
-                chosen = near;
-                ++heldFrames;
-            }
-            else
-                heldFrames = 0;
-        }
-        else
-            heldFrames = 0;
+        const int now = peakOf (peaks.data(), numPeaks, chosen);
+        const int kept = followPath (peaks.data(), heights.data(), numPeaks, now, best);
+        chosen = peaks[static_cast<std::size_t> (kept)];
 
         // Precisão: mede vários ciclos de uma vez quando cabem.
         const auto c = static_cast<std::size_t> (chosen);
@@ -323,7 +362,8 @@ private:
             period = (p + peakOffset (nsdf[q - 1], nsdf[q], nsdf[q + 1])) / k;
         }
         lagOut = period;
-        clarityOut = std::min (1.0f, nsdf[c]);
+        // Ciclos alternados enfraquecem o pico certo; a voz continua lá.
+        clarityOut = std::min (1.0f, std::max (heights[static_cast<std::size_t> (kept)], best - 0.25f));
     }
 
     // Onde a energia se concentra no ciclo em torno de "centre" (deslocamento e força 0..1).
@@ -434,7 +474,8 @@ private:
 
     Frame last;
     double lastLag = 0.0, pendingLag = 0.0;
-    int heldFrames = 0, pending = 0, sinceVoiced = 1000;
+    int pending = 0, numPaths = 0;
+    std::array<float, 64> pathLag {}, pathScore {};
 
     std::array<double, maxMarks> marks {};
     std::int64_t numMarks = 0;

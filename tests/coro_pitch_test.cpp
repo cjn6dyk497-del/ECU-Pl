@@ -56,13 +56,15 @@ struct Random
 };
 
 // rough > 0: ciclos irregulares em tempo e volume e um pouco de sopro, como numa voz real.
-Signal voice (double fs, double seconds, const Curve& f0, const Vowel& v = ah, double amp = 0.25, double rough = 0.0)
+Signal voice (double fs, double seconds, const Curve& f0, const Vowel& v = ah, double amp = 0.25, double rough = 0.0,
+              const std::function<double (double)>& alternate = {})
 {
     Signal s (static_cast<std::size_t> (fs * seconds));
     dsp::Biquad formant[3];
     for (int i = 0; i < 3; ++i)
         formant[i].peak (fs, v.f[i], v.q[i], formantDb);
     double phase = 0.0, energy = 0.0, jitter = 0.0, shimmer = 1.0;
+    bool odd = false;
     Random random;
     for (std::size_t i = 0; i < s.size(); ++i)
     {
@@ -73,6 +75,11 @@ Signal voice (double fs, double seconds, const Curve& f0, const Vowel& v = ah, d
             phase -= 1.0;
             jitter = rough * 0.006 * random.next();
             shimmer = 1.0 + rough * 0.05 * random.next();
+            // Um ciclo forte e longo, um fraco e curto: a voz "racha" por um instante.
+            const double a = alternate ? alternate (static_cast<double> (i) / fs) : 0.0;
+            odd = ! odd;
+            jitter += odd ? 0.02 * a : -0.02 * a;
+            shimmer *= odd ? 1.0 : 1.0 - 0.45 * a;
         }
         // Soma de harmônicos com queda de ~12 dB/oitava, sem rebatimento.
         const int top = static_cast<int> (std::min (10000.0, 0.45 * fs) / f);
@@ -347,6 +354,42 @@ void testDetector()
             });
         }
     check (jumps * 200 < frames, "voz irregular com sopro, 80-850 Hz: " + num (100.0 * jumps / frames, 2) + " % do tempo na oitava errada");
+
+    // Ciclos alternados (forte e longo, fraco e curto) por 50 a 100 ms: o som repete melhor
+    // de dois em dois ciclos, mas a nota não caiu uma oitava.
+    int fallen = 0, watched = 0;
+    std::vector<double> needed;
+    for (const auto* v : { &ah, &ee, &oo })
+        for (double f : { 150.0, 220.0, 330.0, 440.0 })
+            for (double length : { 0.05, 0.075, 0.1 })
+            {
+                const Signal x = voice (fs, 0.6, [f] (double) { return f; }, *v, 0.25, 0.3,
+                                        [length] (double t) { return t > 0.3 && t < 0.3 + length ? 1.0 : 0.0; });
+                run ({}, x, x, fs, 128, {}, [&] (const coro::PitchBlock& e, double t)
+                {
+                    if (t < 0.12) return;
+                    ++watched;
+                    fallen += e.detectedHz() <= 0 || std::abs (cents (e.detectedHz(), f)) > 200 ? 1 : 0;
+                });
+            }
+    check (fallen * 40 < watched, "ciclos alternados por 50-100 ms: " + num (100.0 * fallen / watched, 2) + " % do tempo fora da nota");
+
+    // Saltos de oitava cantados, em várias alturas e vogais: aceitos logo, e sem voltar atrás.
+    for (const auto* v : { &ah, &ee, &oo })
+        for (double low : { 110.0, 165.0, 220.0, 330.0 })
+            for (bool rising : { true, false })
+            {
+                const double from = rising ? low : 2 * low, to = rising ? 2 * low : low;
+                const Signal x = voice (fs, 0.8, [&] (double t) { return t < 0.4 ? from : to; }, *v, 0.25, 0.5);
+                double wrong = 0.4;
+                run ({}, x, x, fs, 64, {}, [&] (const coro::PitchBlock& e, double t)
+                {
+                    if (t - lat > 0.4 && t < 0.78 && std::abs (cents (e.detectedHz(), to)) > 60) wrong = t - lat;
+                });
+                needed.push_back (1000 * (wrong - 0.4));
+            }
+    std::sort (needed.begin(), needed.end());
+    check (needed[12] < 35 && needed.back() < 100, "24 saltos reais de oitava: aceitos em " + num (needed[12]) + " ms (mediana), " + num (needed.back()) + " no pior caso");
 
     // Entrada da voz e saltos de oitava de verdade: em quanto tempo a leitura se acerta.
     const auto settle = [&] (double from, double to)
