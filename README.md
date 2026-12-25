@@ -78,7 +78,8 @@ gera os plugins para macOS, Windows e Linux. Abra a execução mais recente e ba
 
 ### Instalar no Mac (Ableton Live e outros)
 
-1. Copie os `.vst3` para `~/Library/Audio/Plug-Ins/VST3/` e os `.component` (AU)
+1. Baixe `plugins-macOS` (precisa estar conectado ao GitHub) e abra o
+   `Plugins-Guitarra-Mac.zip` que vem dentro. Copie os `.vst3` para `~/Library/Audio/Plug-Ins/VST3/` e os `.component` (AU)
    para `~/Library/Audio/Plug-Ins/Components/`.
 2. Os plugins não têm assinatura da Apple (só assinatura local). Como foram baixados
    da internet, o macOS bloqueia. Para liberar os que **você mesmo compilou aqui**:

@@ -62,6 +62,15 @@ jobs:
           done
           ls -R out | head -50
 
+      # O upload-artifact perde a permissão de execução dos arquivos. No Mac isso
+      # quebra os plugins e apps, então eles vão dentro de um zip feito pelo ditto.
+      - name: Empacotar (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mv out Plugins-Guitarra-Mac
+          mkdir out
+          ditto -c -k --keepParent Plugins-Guitarra-Mac out/Plugins-Guitarra-Mac.zip
+
       - uses: actions/upload-artifact@v4
         with:
           name: plugins-${{ matrix.name }}
