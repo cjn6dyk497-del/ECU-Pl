@@ -129,6 +129,7 @@ void RigProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     maxBlock = juce::jmax (1, samplesPerBlock);
     scratch.reserve (16);
+    monoOutput.prepare (maxBlock);
     oversampling = std::make_unique<juce::dsp::Oversampling<float>> (
         2, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
     oversampling->initProcessing (static_cast<std::size_t> (maxBlock));
@@ -151,17 +152,24 @@ void RigProcessor::reset()
 bool RigProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto in = layouts.getMainInputChannelSet();
-    return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo()
-        && (in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo());
+    const auto out = layouts.getMainOutputChannelSet();
+    const auto mono = juce::AudioChannelSet::mono(), stereo = juce::AudioChannelSet::stereo();
+    return (in == mono && out == mono) || (out == stereo && (in == mono || in == stereo));
 }
 
 void RigProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
 
-    if (getTotalNumInputChannels() == 0 || buffer.getNumChannels() < 2 || oversampling == nullptr)
+    const bool monoTrack = getTotalNumInputChannels() == 1 && getTotalNumOutputChannels() == 1;
+    if (getTotalNumInputChannels() == 0 || buffer.getNumChannels() < (monoTrack ? 1 : 2) || oversampling == nullptr)
     {
         buffer.clear();
+        return;
+    }
+    if (monoTrack)
+    {
+        monoOutput.process (buffer, [this] (juce::AudioBuffer<float>& part) { processStereo (part); });
         return;
     }
     // No app avulso a guitarra chega em só uma das entradas da interface: soma as
@@ -171,7 +179,11 @@ void RigProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
         buffer.addFrom (0, 0, buffer, 1, 0, buffer.getNumSamples());
     if (sumInputs || getTotalNumInputChannels() == 1)
         buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());
+    processStereo (buffer);
+}
 
+void RigProcessor::processStereo (juce::AudioBuffer<float>& buffer)
+{
     engine.setSettings (readSettings());
 
     const auto n = buffer.getNumSamples();

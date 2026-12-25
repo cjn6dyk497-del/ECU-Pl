@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 
+#include "../../common/plugin/MonoOutput.h"
 #include "../../common/ui/PedalInfo.h"
 #include "../Brasa/BrasaDef.h"
 #include "../Dobra/DobraDef.h"
@@ -63,12 +64,14 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     rig::Settings readSettings();
     void storeOrder (const rig::Order&);
+    void processStereo (juce::AudioBuffer<float>&);
 
     template <typename Def>
     typename Def::Params readPedal (int pedal, const HostInfo&);
 
     rig::RigEngine engine;
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
+    MonoOutput monoOutput;
     int maxBlock = 512;
 
     std::array<std::vector<std::atomic<float>*>, rig::numPedals> raw;

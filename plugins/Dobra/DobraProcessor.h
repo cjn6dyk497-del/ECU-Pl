@@ -1,8 +1,9 @@
 #pragma once
 
-// Dobra: doubler estéreo para guitarra. Entrada mono ou estéreo, saída estéreo.
+// Dobra: doubler estéreo para guitarra. Numa trilha mono, sai a soma dos dois lados.
 // Não usa ChannelFxProcessor porque cria um sinal estéreo a partir de um só.
 
+#include "../../common/plugin/MonoOutput.h"
 #include "../../common/dsp/BypassMixer.h"
 #include "../../common/ui/PedalEditor.h"
 #include "DobraDef.h"
@@ -25,6 +26,7 @@ public:
     void prepareToPlay (double sampleRate, int samplesPerBlock) override
     {
         maxBlock = juce::jmax (1, samplesPerBlock);
+        monoOutput.prepare (maxBlock);
         bypassMixer.prepare (sampleRate, maxBlock, 0);
         engine.prepare (sampleRate);
         engine.setParams (readParams());
@@ -42,25 +44,36 @@ public:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override
     {
         const auto in = layouts.getMainInputChannelSet();
-        return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo()
-            && (in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo());
+        const auto out = layouts.getMainOutputChannelSet();
+        const auto mono = juce::AudioChannelSet::mono(), stereo = juce::AudioChannelSet::stereo();
+        return (in == mono && out == mono) || (out == stereo && (in == mono || in == stereo));
     }
 
     void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override
     {
         juce::ScopedNoDenormals noDenormals;
         const int numIn = getTotalNumInputChannels();
-        if (numIn == 0 || buffer.getNumChannels() < 2)
+        const bool monoTrack = numIn == 1 && getTotalNumOutputChannels() == 1;
+        if (numIn == 0 || buffer.getNumChannels() < (monoTrack ? 1 : 2))
         {
             buffer.clear();
             return;
         }
-
-        engine.setParams (readParams());
-        const bool bypassed = bypass->load() >= 0.5f;
+        if (monoTrack)
+        {
+            monoOutput.process (buffer, [this] (juce::AudioBuffer<float>& part) { processStereo (part); });
+            return;
+        }
         if (numIn == 1)
             buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());
+        processStereo (buffer);
+    }
+    using AudioProcessor::processBlock;
 
+    void processStereo (juce::AudioBuffer<float>& buffer)
+    {
+        engine.setParams (readParams());
+        const bool bypassed = bypass->load() >= 0.5f;
         for (int start = 0; start < buffer.getNumSamples(); start += maxBlock)
         {
             const int len = juce::jmin (maxBlock, buffer.getNumSamples() - start);
@@ -70,7 +83,6 @@ public:
             bypassMixer.mix (data, 2, len, bypassed);
         }
     }
-    using AudioProcessor::processBlock;
 
     juce::AudioProcessorParameter* getBypassParameter() const override { return state.getParameter ("bypass"); }
 
@@ -120,6 +132,7 @@ private:
     dobra::DoublerEngine engine;
     dsp::BypassMixer bypassMixer;
     std::atomic<float>* bypass = nullptr;
+    MonoOutput monoOutput;
     int maxBlock = 512;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DobraProcessor)

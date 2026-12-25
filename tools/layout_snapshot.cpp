@@ -153,6 +153,41 @@ void checkStandaloneInput()
     std::cout << "app avulso L/R " << l << " " << r << "  DAW L/R " << dl << " " << dr << std::endl;
 }
 
+// Trilha mono (mono -> mono): igual à média dos dois lados da versão mono -> estéreo.
+template <typename Processor>
+void checkMonoTrack (const juce::String& name)
+{
+    Processor mono, stereo;
+    const auto layout = [] (const juce::AudioChannelSet& out) {
+        juce::AudioProcessor::BusesLayout l;
+        l.inputBuses.add (juce::AudioChannelSet::mono());
+        l.outputBuses.add (out);
+        return l;
+    };
+    check (mono.setBusesLayout (layout (juce::AudioChannelSet::mono())), name + ": aceita mono -> mono");
+    check (stereo.setBusesLayout (layout (juce::AudioChannelSet::stereo())), name + ": aceita mono -> estereo");
+    mono.prepareToPlay (48000.0, 256);
+    stereo.prepareToPlay (48000.0, 256);
+    juce::AudioBuffer<float> one (1, 600), two (2, 600); // maior que o bloco combinado
+    juce::MidiBuffer midi;
+    float worst = 0.0f, level = 0.0f;
+    for (int block = 0; block < 40; ++block)
+    {
+        for (int i = 0; i < 600; ++i)
+        {
+            one.setSample (0, i, 0.2f * std::sin (0.03f * static_cast<float> (block * 600 + i)));
+            two.setSample (0, i, one.getSample (0, i));
+            two.setSample (1, i, 0.0f);
+        }
+        mono.processBlock (one, midi);
+        stereo.processBlock (two, midi);
+        for (int i = 0; i < 600; ++i)
+            worst = juce::jmax (worst, std::abs (one.getSample (0, i) - 0.5f * (two.getSample (0, i) + two.getSample (1, i))));
+        level = one.getRMSLevel (0, 0, 600);
+    }
+    check (worst < 1.0e-4f && level > 0.005f, name + ": trilha mono " + juce::String (worst) + " nivel " + juce::String (level));
+}
+
 template <typename Processor>
 void pedal (const juce::File& out, const juce::String& name)
 {
@@ -169,6 +204,8 @@ int main (int argc, char** argv)
 
     snapshot<RigProcessor> (out, "rig", true);
     checkStandaloneInput();
+    checkMonoTrack<RigProcessor> ("rig");
+    checkMonoTrack<DobraProcessor> ("dobra");
     pedal<ChannelFxProcessor<FaiscaDef>> (out, "faisca");
     pedal<ChannelFxProcessor<BrasaDef>> (out, "brasa");
     pedal<ChannelFxProcessor<ValvulaDef>> (out, "valvula");

@@ -90,7 +90,13 @@ gera os plugins para macOS, Windows e Linux. Abra a execução mais recente e ba
 3. No Ableton: *Settings → Plug-ins*, ligue *Use VST3 Plug-in System Folders* e/ou
    *Use Audio Units*, e clique em *Rescan*.
 
-### Pro Tools sem AAX (Mac, uso local)
+### Pro Tools como insert, com o Waves StudioRack
+
+O jeito mais prático. O **StudioRack** (gratuito, da Waves) é um plugin AAX assinado que
+abre VST3 de qualquer marca. Coloque-o no insert da trilha, mono ou estéreo, e carregue o
+Rig ou um pedal dentro dele. Os ajustes ficam salvos na sessão.
+
+### Pro Tools com o app avulso (Mac)
 
 O app avulso `Rig.app` funciona ao lado do Pro Tools, ligado pelo **Pro Tools Audio
 Bridge**, o dispositivo virtual que o Pro Tools instala:
