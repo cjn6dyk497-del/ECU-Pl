@@ -74,6 +74,9 @@ function(add_guitar_plugin target product code category aax_category)
         VST3_CATEGORIES Fx ${category}
         AU_MAIN_TYPE kAudioUnitType_Effect
         AAX_CATEGORY ${aax_category}
+        # Sem isto o macOS não deixa o app avulso receber o som da interface.
+        MICROPHONE_PERMISSION_ENABLED TRUE
+        MICROPHONE_PERMISSION_TEXT "${product} needs the audio input to process your guitar."
         COPY_PLUGIN_AFTER_BUILD FALSE
         FORMATS ${GUITAR_FORMATS})
 

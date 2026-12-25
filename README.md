@@ -90,12 +90,39 @@ gera os plugins para macOS, Windows e Linux. Abra a execução mais recente e ba
 3. No Ableton: *Settings → Plug-ins*, ligue *Use VST3 Plug-in System Folders* e/ou
    *Use Audio Units*, e clique em *Rescan*.
 
+### Pro Tools como insert, com o StudioVerse (Waves)
+
+O jeito mais prático. O **StudioVerse Audio Effects** (gratuito, antigo StudioRack) é um
+plugin AAX assinado que abre VST3 de qualquer marca:
+
+1. Copie os `.vst3` para `/Library/Audio/Plug-Ins/VST3/`, a pasta onde ele procura.
+2. No **Waves Central**, em *Install Products → All Products*, instale só o **StudioVerse
+   Audio Effects** (não a demo).
+3. No Pro Tools, abra-o num insert e, no menu da barra, use *VST3 → Scan Plugins*.
+4. Clique no **+** de um espaço vazio e escolha o Rig ou um pedal, em *VST3*.
+
+### Pro Tools com o app avulso (Mac)
+
+O app avulso `Rig.app` funciona ao lado do Pro Tools, ligado pelo **Pro Tools Audio
+Bridge**, o dispositivo virtual que o Pro Tools instala:
+
+1. No Rig, em **Options → Audio/MIDI Settings**, escolha a sua interface como entrada e
+   **Pro Tools Audio Bridge 2-A** como saída, e desligue **Mute audio input**.
+2. No Pro Tools, em **Setup → I/O → Input**, use **Aux I/O** para criar um caminho
+   estéreo a partir do **Pro Tools Audio Bridge 2-A**.
+3. Use esse caminho como entrada de uma trilha estéreo e grave. Para uma trilha mono,
+   ponha **Mode** em **Mono** no Rig e use um caminho mono (canal esquerdo) do mesmo
+   Audio Bridge: no modo Mono cada canal leva a soma dos dois lados.
+
+O som chega ao Pro Tools já processado; os controles do Rig não são automatizados nem
+salvos na sessão.
+
 ### Pro Tools (AAX)
 
 O Pro Tools só carrega plugins AAX. Para gerá-los:
 
-1. Crie uma conta de desenvolvedor na Avid e baixe o **AAX SDK** (gratuito, mas não
-   pode ser redistribuído, por isso não está neste repositório).
+1. O JUCE já traz o **AAX SDK** (em `modules/juce_audio_plugin_client/AAX/SDK`), então
+   não é preciso baixá-lo. Também dá para usar uma cópia baixada da Avid.
 2. Compile apontando para ele:
 
    ```bash

@@ -61,6 +61,12 @@ public:
         };
         addAndMakeVisible (layoutBox);
 
+        outputBox.addItemList ({ "Stereo", "Mono" }, 1);
+        outputBox.setTitle ("Output mode");
+        outputAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+            processor.state, RigProcessor::outputModeId, outputBox);
+        addAndMakeVisible (outputBox);
+
         setSize (W, H);
         order = processor.getOrder();
         applySkin();
@@ -103,6 +109,7 @@ public:
     void resized() override
     {
         layoutBox.setBounds (W - 190, 18, 160, 28);
+        outputBox.setBounds (W - 630, 18, 120, 28);
         meterArea = juce::Rectangle<int> (W - 470, 8, 200, headerH - 16);
 
         for (auto& c : chips)
@@ -130,6 +137,7 @@ private:
         lookAndFeel.setSkin (skinIndex);
         layoutBox.setSelectedId (skinIndex + 1, juce::dontSendNotification);
         styleLayoutBox (layoutBox, skinIndex);
+        styleLayoutBox (outputBox, skinIndex);
 
         for (int i = 0; i < rig::numPedals; ++i)
         {
@@ -253,6 +261,7 @@ private:
         g.setColour (p.dim);
         g.setFont (smallCaps (10.0f, 0.25f));
         g.drawText ("LAYOUT", W - 260, 18, 64, 28, juce::Justification::centredRight);
+        g.drawText ("MODE", W - 700, 18, 64, 28, juce::Justification::centredRight);
 
         paintMeters (g);
     }
@@ -362,7 +371,8 @@ private:
     SkinLookAndFeel lookAndFeel;
     std::array<std::unique_ptr<PedalView>, rig::numPedals> views;
     std::array<Chip, rig::numPedals> chips;
-    juce::ComboBox layoutBox;
+    juce::ComboBox layoutBox, outputBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> outputAttachment;
     int skinIndex = -1;
     rig::Order order {};
     juce::Rectangle<int> chainArea, boardArea, ampSlot, meterArea;

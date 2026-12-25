@@ -77,6 +77,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout RigProcessor::createLayout()
                                                                 name + ": On", defaults.on[static_cast<std::size_t> (p)]));
         addParams (layout, *info.specs, juce::String (info.key) + "_", name + ": ");
     }
+    layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { outputModeId, 1 }, "Output Mode",
+                                                              juce::StringArray { "Stereo", "Mono" }, 0));
     return layout;
 }
 
@@ -93,6 +95,7 @@ RigProcessor::RigProcessor()
         for (const auto& s : *info.specs)
             raw[static_cast<std::size_t> (p)].push_back (state.getRawParameterValue (juce::String (info.key) + "_" + s.id));
     }
+    outputMode = state.getRawParameterValue (outputModeId);
     storeOrder (rig::defaultOrder());
 }
 
@@ -126,6 +129,7 @@ void RigProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     maxBlock = juce::jmax (1, samplesPerBlock);
     scratch.reserve (16);
+    monoOutput.prepare (maxBlock);
     oversampling = std::make_unique<juce::dsp::Oversampling<float>> (
         2, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
     oversampling->initProcessing (static_cast<std::size_t> (maxBlock));
@@ -133,6 +137,8 @@ void RigProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     engine.prepare (sampleRate * factor, maxBlock * factor);
     engine.reset();
     engine.setSettings (readSettings());
+    width.reset (sampleRate, 0.02);
+    width.setCurrentAndTargetValue (outputMode->load() >= 0.5f ? 0.0f : 1.0f);
     setLatencySamples (juce::roundToInt (oversampling->getLatencyInSamples()));
 }
 
@@ -146,22 +152,38 @@ void RigProcessor::reset()
 bool RigProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto in = layouts.getMainInputChannelSet();
-    return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo()
-        && (in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo());
+    const auto out = layouts.getMainOutputChannelSet();
+    const auto mono = juce::AudioChannelSet::mono(), stereo = juce::AudioChannelSet::stereo();
+    return (in == mono && out == mono) || (out == stereo && (in == mono || in == stereo));
 }
 
 void RigProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
 
-    if (getTotalNumInputChannels() == 0 || buffer.getNumChannels() < 2 || oversampling == nullptr)
+    const bool monoTrack = getTotalNumInputChannels() == 1 && getTotalNumOutputChannels() == 1;
+    if (getTotalNumInputChannels() == 0 || buffer.getNumChannels() < (monoTrack ? 1 : 2) || oversampling == nullptr)
     {
         buffer.clear();
         return;
     }
-    if (getTotalNumInputChannels() == 1)
+    if (monoTrack)
+    {
+        monoOutput.process (buffer, [this] (juce::AudioBuffer<float>& part) { processStereo (part); });
+        return;
+    }
+    // No app avulso a guitarra chega em só uma das entradas da interface: soma as
+    // duas para que funcione em qualquer uma e saia dos dois lados.
+    const bool sumInputs = wrapperType == wrapperType_Standalone && getTotalNumInputChannels() == 2;
+    if (sumInputs)
+        buffer.addFrom (0, 0, buffer, 1, 0, buffer.getNumSamples());
+    if (sumInputs || getTotalNumInputChannels() == 1)
         buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());
+    processStereo (buffer);
+}
 
+void RigProcessor::processStereo (juce::AudioBuffer<float>& buffer)
+{
     engine.setSettings (readSettings());
 
     const auto n = buffer.getNumSamples();
@@ -180,6 +202,20 @@ void RigProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuf
         auto up = oversampling->processSamplesUp (chunk);
         engine.process (up.getChannelPointer (0), up.getChannelPointer (1), static_cast<int> (up.getNumSamples()));
         oversampling->processSamplesDown (chunk);
+    }
+
+    // Mono: a mesma soma dos dois lados em cada canal, com transição sem clique.
+    width.setTargetValue (outputMode->load() >= 0.5f ? 0.0f : 1.0f);
+    if (width.isSmoothing() || width.getTargetValue() < 0.5f)
+    {
+        auto* l = buffer.getWritePointer (0);
+        auto* r = buffer.getWritePointer (1);
+        for (int i = 0; i < n; ++i)
+        {
+            const float mid = 0.5f * (l[i] + r[i]), side = 0.5f * (l[i] - r[i]) * width.getNextValue();
+            l[i] = mid + side;
+            r[i] = mid - side;
+        }
     }
     keepMax (outputPeak, juce::jmax (buffer.getMagnitude (0, 0, n), buffer.getMagnitude (1, 0, n)));
 }

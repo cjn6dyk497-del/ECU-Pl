@@ -62,6 +62,9 @@ jobs:
             echo "$(basename "$b"): macOS minimo $min"
             [ "$min" = "11.0 " ]
           done
+          for b in build/*_artefacts/Release/Standalone/*.app; do
+            /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$b/Contents/Info.plist"
+          done
           mkdir -p ~/Library/Audio/Plug-Ins/Components
           cp -R build/*_artefacts/Release/AU/*.component ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true

@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 
+#include "../../common/plugin/MonoOutput.h"
 #include "../../common/ui/PedalInfo.h"
 #include "../Brasa/BrasaDef.h"
 #include "../Dobra/DobraDef.h"
@@ -55,6 +56,7 @@ public:
     float takeOutputPeak() { return outputPeak.exchange (0.0f); }
 
     static juce::String onParamId (int pedal);
+    static constexpr const char* outputModeId = "output_mode";
 
     juce::AudioProcessorValueTreeState state;
 
@@ -62,16 +64,20 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     rig::Settings readSettings();
     void storeOrder (const rig::Order&);
+    void processStereo (juce::AudioBuffer<float>&);
 
     template <typename Def>
     typename Def::Params readPedal (int pedal, const HostInfo&);
 
     rig::RigEngine engine;
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
+    MonoOutput monoOutput;
     int maxBlock = 512;
 
     std::array<std::vector<std::atomic<float>*>, rig::numPedals> raw;
     std::array<std::atomic<float>*, rig::numPedals> onRaw {};
+    std::atomic<float>* outputMode = nullptr;
+    juce::SmoothedValue<float> width { 1.0f };
     std::vector<float> scratch;
     std::atomic<juce::uint32> packedOrder { 0 };
     std::atomic<float> inputPeak { 0.0f }, outputPeak { 0.0f };
