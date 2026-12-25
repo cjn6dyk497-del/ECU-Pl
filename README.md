@@ -1,8 +1,9 @@
-# Plugins de guitarra
+# Plugins de guitarra e voz
 
-Uma cadeia de guitarra completa (**Rig**) e seis pedais avulsos, em VST3, AU (Mac),
+Uma cadeia de guitarra completa (**Rig**), seis pedais avulsos, dez efeitos de voz
+(**Coro**) e uma sala simulada com reverb e delay (**Sala**), em VST3, AU (Mac),
 AAX (Pro Tools, ver abaixo) e versão standalone. Feitos em C++ com
-[JUCE](https://juce.com). Todos aceitam guitarra mono ou estéreo.
+[JUCE](https://juce.com). Todos aceitam trilhas mono ou estéreo.
 
 ## Rig: a cadeia inteira num plugin só
 
@@ -37,7 +38,52 @@ instância do plugin. A chave do pedal é o próprio bypass do DAW, sem clique.
 |---|---|---|
 | ![Pedais no Workshop](docs/pedais-workshop.png) | ![Pedais no Studio](docs/pedais-studio.png) | ![Pedais no Tweed](docs/pedais-tweed.png) |
 
-## Os efeitos e suas variações
+## Coro: dez efeitos de voz
+
+Escolha o tom da música em *Key* e *Scale*, depois um dos 57 presets (*Pop*, *Trap &
+Hip-hop*, *R&B & Soul*, *Rock*, *Electronic*, *Funk & Latin*, *Worship & Ambient*,
+*Harmonies*, *Creative FX*, *Characters* e *Basics*). Trocar de preset não muda o tom.
+
+| Workshop | Studio | Tweed |
+|---|---|---|
+| ![Workshop](docs/coro-workshop.png) | ![Studio](docs/coro-studio.png) | ![Tweed](docs/coro-tweed.png) |
+
+| Efeito | O que faz |
+|---|---|
+| **Tune** | Afinação automática, da natural à robótica |
+| **Pitch** | Muda o tom em até uma oitava, com o formante (tamanho da voz) separado |
+| **Harmony** | Até quatro vozes de apoio dentro do tom |
+| **Doubler** | 2, 4 ou 8 dobras com afinação e tempo próprios |
+| **Vocoder** | A voz fala através de um sintetizador: Chord, Follow, Drone, Whisper |
+| **Grit** | Tube, Tape, Fuzz, Crush |
+| **Radio** | Phone, AM Radio, Megaphone, Vinyl |
+| **Chop** | Corta a voz no ritmo da música |
+| **Reverse** | Ecos ao contrário, no andamento |
+| **Halo** | Reverb com brilho uma oitava ou quinta acima, e Freeze |
+
+- O sinal passa pelos efeitos nessa ordem. Use uma voz por vez: Tune, Pitch e Harmony
+  não reconhecem acordes. Com Tune ou Pitch agindo, a voz principal fica no centro.
+- A latência é de 28 ms, informada ao DAW, inclusive em bypass. Se incomodar na hora de
+  gravar, ouça-se pela monitoração direta da interface e ponha o Coro depois.
+
+## Sala: reverb e delay numa sala que você vê
+
+Escolha as medidas, os materiais e a posição da fonte (alto-falante) e do ouvinte. O
+desenho e o som usam a mesma conta: a cada ataque do áudio, a onda sai da fonte, bate
+nas paredes e perde força conforme o material, em câmera lenta.
+
+| Workshop | Studio | Tweed |
+|---|---|---|
+| ![Workshop](docs/sala-workshop.png) | ![Studio](docs/sala-studio.png) | ![Tweed](docs/sala-tweed.png) |
+
+- **Arraste** o alto-falante, a cabeça ou as paredes; arraste o piso para girar. *Plan*
+  mostra a planta e *Ping* solta uma onda sem precisar de som.
+- **Time response**: som direto, primeiras reflexões, cauda e repetições do delay.
+  **RT60 by band**: quanto o reverb dura em cada faixa, do grave ao agudo.
+- **Decay** estica ou encurta o tempo natural da sala; **Size** aumenta tudo junto.
+- São 39 presets, de cabine a catedral, mais espaços incomuns, delays e efeitos.
+
+## Os efeitos de guitarra e suas variações
 
 | Efeito | O que é | Variações (*Voicing*) | Controles |
 |---|---|---|---|
@@ -170,7 +216,8 @@ ctest --test-dir build-tests
 
 Para gerar imagens de todas as janelas nos três layouts (e testar a chave, o bypass e
 o layout salvo), configure com `-DGUITAR_PLUGINS_SNAPSHOT=ON`, compile o alvo
-`layout_snapshot` e rode `layout_snapshot <pasta>`.
+`layout_snapshot` e rode `layout_snapshot <pasta>`. Para os plugins novos, use
+`coro_snapshot` e `sala_snapshot` do mesmo jeito.
 
 ## Estrutura
 
@@ -184,12 +231,15 @@ plugins/<Nome>/*Engine.h           motor de áudio de cada efeito (sem JUCE)
 plugins/<Nome>/<Nome>Def.h         parâmetros, variações e ligação com o motor
 plugins/Rig/RigEngine.h            cadeia reordenável (sem JUCE)
 plugins/Rig/RigEditor.*            janela do Rig
+plugins/Coro/                      efeitos de voz: PitchBlock.h, VoiceFx.h, presets e janela
+plugins/Sala/                      RoomModel.h (geometria), RoomEngine.h (som), RoomView.h (desenho)
+common/plugin/Presets.h            presets de fábrica
 tests/                             testes dos motores
-tools/layout_snapshot.cpp          imagens e testes das janelas
+tools/*_snapshot.cpp               imagens e testes das janelas
 ```
 
 ## Limitações
 
-- AAX exige o SDK da Avid e, para o Pro Tools comum, assinatura da PACE.
+- AAX: o SDK já vem com o JUCE, mas o Pro Tools comum só abre com assinatura da PACE.
 - Sem assinatura/notarização da Apple nem certificado de código no Windows.
 - A caixa do Válvula é feita com filtros, não com resposta ao impulso (IR) gravada.

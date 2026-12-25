@@ -69,7 +69,7 @@ jobs:
           cp -R build/*_artefacts/Release/AU/*.component ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
           sleep 3
-          for code in Rig1 Fai1 Bra1 Val1 Dob1 Eco1 Mol1; do
+          for code in Rig1 Fai1 Bra1 Val1 Dob1 Eco1 Mol1 Cor1 Sal1; do
             auval -v aufx $code Gtpl > auval.log 2>&1 || { tail -60 auval.log; echo "auval falhou: $code"; exit 1; }
             echo "auval $code: ok"
           done
