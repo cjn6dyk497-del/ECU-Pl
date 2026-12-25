@@ -103,6 +103,56 @@ void checkBypass (const juce::String& name)
     processor.editorBeingDeleted (editor.get());
 }
 
+// Som do Rig com a guitarra só numa das entradas (left ou right).
+juce::AudioBuffer<float> playRig (juce::AudioProcessor::WrapperType type, bool left, bool mono = false)
+{
+    juce::AudioProcessor::setTypeOfNextNewPlugin (type);
+    RigProcessor processor;
+    juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_Undefined);
+    processor.setPlayConfigDetails (2, 2, 48000.0, 256);
+    processor.state.getParameter (RigProcessor::outputModeId)->setValueNotifyingHost (mono ? 1.0f : 0.0f);
+    processor.prepareToPlay (48000.0, 256);
+    juce::AudioBuffer<float> buffer (2, 256), result (2, 256 * 40);
+    juce::MidiBuffer midi;
+    for (int block = 0; block < 40; ++block)
+    {
+        buffer.clear();
+        for (int i = 0; i < 256; ++i)
+            buffer.setSample (left ? 0 : 1, i, 0.2f * std::sin (0.03f * static_cast<float> (block * 256 + i)));
+        processor.processBlock (buffer, midi);
+        for (int ch = 0; ch < 2; ++ch)
+            result.copyFrom (ch, block * 256, buffer, ch, 0, 256);
+    }
+    return result;
+}
+
+// No app avulso a guitarra pode estar em qualquer entrada; no DAW o estéreo fica como veio.
+void checkStandaloneInput()
+{
+    const auto a = playRig (juce::AudioProcessor::wrapperType_Standalone, true);
+    const auto b = playRig (juce::AudioProcessor::wrapperType_Standalone, false);
+    const auto n = a.getNumSamples();
+    float difference = 0.0f;
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < n; ++i)
+            difference = juce::jmax (difference, std::abs (a.getSample (ch, i) - b.getSample (ch, i)));
+    check (juce::exactlyEqual (difference, 0.0f), "rig: app avulso igual nas duas entradas (" + juce::String (difference) + ")");
+    const auto l = a.getRMSLevel (0, n / 2, n / 2), r = a.getRMSLevel (1, n / 2, n / 2);
+    check (l > 0.01f && r > 0.5f * l && l > 0.5f * r, "rig: app avulso sai dos dois lados " + juce::String (l) + " / " + juce::String (r));
+    const auto daw = playRig (juce::AudioProcessor::wrapperType_VST3, true);
+    const auto dl = daw.getRMSLevel (0, n / 2, n / 2), dr = daw.getRMSLevel (1, n / 2, n / 2);
+    check (dl > 2.0f * dr, "rig: no DAW o estereo nao e somado " + juce::String (dl) + " / " + juce::String (dr));
+    const auto m = playRig (juce::AudioProcessor::wrapperType_Standalone, true, true);
+    float side = 0.0f, error = 0.0f;
+    for (int i = 0; i < n; ++i)
+    {
+        side = juce::jmax (side, std::abs (m.getSample (0, i) - m.getSample (1, i)));
+        error = juce::jmax (error, std::abs (m.getSample (0, i) - 0.5f * (a.getSample (0, i) + a.getSample (1, i))));
+    }
+    check (juce::exactlyEqual (side, 0.0f) && error < 1.0e-5f, "rig: modo mono soma os dois lados " + juce::String (side) + " / " + juce::String (error));
+    std::cout << "app avulso L/R " << l << " " << r << "  DAW L/R " << dl << " " << dr << std::endl;
+}
+
 template <typename Processor>
 void pedal (const juce::File& out, const juce::String& name)
 {
@@ -118,6 +168,7 @@ int main (int argc, char** argv)
     out.createDirectory();
 
     snapshot<RigProcessor> (out, "rig", true);
+    checkStandaloneInput();
     pedal<ChannelFxProcessor<FaiscaDef>> (out, "faisca");
     pedal<ChannelFxProcessor<BrasaDef>> (out, "brasa");
     pedal<ChannelFxProcessor<ValvulaDef>> (out, "valvula");

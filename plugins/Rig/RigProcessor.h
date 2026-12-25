@@ -55,6 +55,7 @@ public:
     float takeOutputPeak() { return outputPeak.exchange (0.0f); }
 
     static juce::String onParamId (int pedal);
+    static constexpr const char* outputModeId = "output_mode";
 
     juce::AudioProcessorValueTreeState state;
 
@@ -72,6 +73,8 @@ private:
 
     std::array<std::vector<std::atomic<float>*>, rig::numPedals> raw;
     std::array<std::atomic<float>*, rig::numPedals> onRaw {};
+    std::atomic<float>* outputMode = nullptr;
+    juce::SmoothedValue<float> width { 1.0f };
     std::vector<float> scratch;
     std::atomic<juce::uint32> packedOrder { 0 };
     std::atomic<float> inputPeak { 0.0f }, outputPeak { 0.0f };
