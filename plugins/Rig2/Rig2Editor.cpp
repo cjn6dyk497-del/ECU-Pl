@@ -1068,7 +1068,7 @@ private:
         addSwitch ("Amp", "amp_on", { 18, 282, 196, 29 }, "Turns the head and the cabinet on or off");
 
         const auto& piece = art::headPieces[static_cast<std::size_t> (head)];
-        constexpr float s = 1444.0f;
+        static constexpr float s = 1444.0f;
         const float knobY = piece.knobs[0].y, h = piece.height * s, y0 = knobY < 0.15f ? 4.0f : static_cast<float> (deckH) - 6.0f - h, x0 = 228.0f;
         const juce::String name = "head_" + juce::String (art::headKeys[static_cast<std::size_t> (head)]);
         drawings.push_back ([this, name, x0, y0, h, w = piece.width * s, knobY, channel, on] (juce::Graphics& g) {
@@ -1101,7 +1101,7 @@ private:
     {
         const bool on = isOn (state, "punho_on");
         const auto& piece = art::compPiece;
-        constexpr float s = 2430.0f;
+        static constexpr float s = 2430.0f;
         const float w = piece.width * s, h = piece.height * s, x0 = 0.5f * (static_cast<float> (W) - w), y0 = 12.0f, middle = y0 + h - (0.003f + 0.044f) * s;
         drawings.push_back ([this, on, r = juce::Rectangle<float> (x0, y0, w, h)] (juce::Graphics& g) { drawPiece (g, on ? "punho" : "punho_off", r, r.reduced (12.0f), on ? 0.0f : 0.25f); });
         static constexpr const char* ids[] { "punho_sustain", "punho_attack", "punho_release", "punho_blend", "punho_level" };
@@ -1128,7 +1128,7 @@ private:
 
     void buildPedals()
     {
-        constexpr float s = 2000.0f, y0 = 10.0f;
+        static constexpr float s = 2000.0f, y0 = 10.0f;
         float total = 0.0f;
         for (const auto& p : art::pedalPieces)
             total += p.width * s;
@@ -1150,7 +1150,7 @@ private:
             const auto modeName = (*info.specs)[0].choiceList()[mode];
             const juce::String sync = unit == rig2::echo ? (*info.specs)[1].choiceList()[choiceOf (state, "eco_sync")] : juce::String();
 
-            drawings.push_back ([=, this] (juce::Graphics& g) {
+            drawings.push_back ([=] (juce::Graphics& g) {
                 const auto body = r.reduced (0.016f * s, 0.0f).withTop (y0 + 0.018f * s).withBottom (r.getBottom() - 0.006f * s);
                 if (chosen)
                 {
@@ -1196,9 +1196,10 @@ private:
                     for (int i = 0; i < list.size(); ++i)
                         menu.addItem (i + 1, list[i], true, i == choiceOf (state, "eco_sync"));
                     menu.setLookAndFeel (&lookAndFeel);
-                    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target).withParentComponent (this), [safe = juce::Component::SafePointer<Content> (this)] (int v) {
-                        if (safe != nullptr && v > 0)
-                            safe->choose ("eco_sync", v - 1);
+                    const juce::Component::SafePointer<Content> safe (this); // fora da captura: o compilador do Windows exige
+                    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target).withParentComponent (this), [safe] (int v) {
+                        if (auto* self = safe.getComponent(); self != nullptr && v > 0)
+                            self->choose ("eco_sync", v - 1);
                     });
                 };
             }
@@ -1246,7 +1247,6 @@ private:
     void buildRoom()
     {
         const int now = choiceOf (state, "room_place");
-        auto stageNow = Stage::read (state);
         for (int i = 0; i < static_cast<int> (rig2::places().size()); ++i)
         {
             const auto& p = rig2::places()[static_cast<std::size_t> (i)];
