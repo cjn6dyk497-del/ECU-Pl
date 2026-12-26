@@ -133,6 +133,7 @@ add_guitar_plugin(Mola    "Mola"    Mol1 Reverb     AAX_ePlugInCategory_Reverb  
 add_guitar_plugin(Rig     "Rig"     Rig1 Distortion AAX_ePlugInCategory_Harmonic   plugins/Rig/RigProcessor.cpp plugins/Rig/RigEditor.cpp)
 add_guitar_plugin(Coro    "Coro"    Cor1 "Pitch Shift" AAX_ePlugInCategory_PitchShift plugins/Coro/CoroPlugin.cpp plugins/Coro/CoroEditor.cpp)
 add_guitar_plugin(Sala    "Sala"    Sal1 Reverb     AAX_ePlugInCategory_Reverb     plugins/Sala/SalaPlugin.cpp plugins/Sala/SalaEditor.cpp)
+add_guitar_plugin(Rig2    "Rig 2"   Rig2 Distortion AAX_ePlugInCategory_Harmonic   plugins/Rig2/Rig2Processor.cpp plugins/Rig2/Rig2Editor.cpp)
 
 # Imagens dos cenários e dos objetos da Sala (feitas por tools/cenarios).
 file(GLOB SALA_PHOTO_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/plugins/Sala/assets/*.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/Sala/assets/*.png"
@@ -142,6 +143,14 @@ if(SALA_PHOTO_FILES)
     target_link_libraries(Sala PRIVATE SalaPhotos)
     # O mesmo leitor de imagens em todos os sistemas: as máscaras não podem passar por conversão de cor.
     target_compile_definitions(Sala PUBLIC SALA_PHOTOS=1 JUCE_USE_COREIMAGE_LOADER=0)
+endif()
+
+# Imagens do Rig 2 (feitas por tools/cenarios/rig2.py).
+file(GLOB RIG2_PHOTO_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/plugins/Rig2/assets/*.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/Rig2/assets/*.png")
+if(RIG2_PHOTO_FILES)
+    juce_add_binary_data(Rig2Photos HEADER_NAME Rig2Photos.h NAMESPACE Rig2Photos SOURCES ${RIG2_PHOTO_FILES})
+    target_link_libraries(Rig2 PRIVATE Rig2Photos)
+    target_compile_definitions(Rig2 PUBLIC RIG2_PHOTOS=1 JUCE_USE_COREIMAGE_LOADER=0)
 endif()
 
 # Ferramenta para gerar as imagens dos layouts (docs/). Desligada por padrão.
@@ -159,4 +168,5 @@ if(GUITAR_PLUGINS_SNAPSHOT)
     add_snapshot_tool(layout_snapshot Rig)
     add_snapshot_tool(coro_snapshot Coro)
     add_snapshot_tool(sala_snapshot Sala)
+    add_snapshot_tool(rig2_snapshot Rig2)
 endif()

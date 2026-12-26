@@ -69,7 +69,7 @@ jobs:
           cp -R build/*_artefacts/Release/AU/*.component ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
           sleep 3
-          for code in Rig1 Fai1 Bra1 Val1 Dob1 Eco1 Mol1 Cor1 Sal1; do
+          for code in Rig1 Fai1 Bra1 Val1 Dob1 Eco1 Mol1 Cor1 Sal1 Rig2; do
             auval -v aufx $code Gtpl > auval.log 2>&1 || { tail -60 auval.log; echo "auval falhou: $code"; exit 1; }
             echo "auval $code: ok"
           done
@@ -79,9 +79,10 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           cmake -B conferir -DCMAKE_BUILD_TYPE=Release -DGUITAR_PLUGINS_SNAPSHOT=ON -DCMAKE_OSX_ARCHITECTURES=arm64
-          cmake --build conferir --config Release --parallel 4 --target sala_snapshot
+          cmake --build conferir --config Release --parallel 4 --target sala_snapshot rig2_snapshot
           mkdir -p imagens
           ./conferir/sala_snapshot imagens
+          ./conferir/rig2_snapshot imagens
 
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'macOS'

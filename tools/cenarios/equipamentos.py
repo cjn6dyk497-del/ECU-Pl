@@ -154,15 +154,15 @@ PEDAIS=dict(
  mola=dict(nome='MOLA',sub='SPRING REVERB',w=.096,cor=(.50,.165,.055),tx=(.86,.78,.64),est='creme',r=.0084,knobs=(('MIX',-1,0,.3),('DECAY',0,0,.38),('TONE',1,0,.55),('DRIP',-.5,1,.4),('OUTPUT',.5,1,.5)),desenho='mola',chave=0,luz=(1,.06,.02)))
 PH,PL=.034,.124                      # altura da caixa e comprimento
 def _risco(pts,m,r=.00030,cyclic=False): return tubo(pts,r,m,cyclic)
-def pedal(tipo='brasa',at=(0,0,0),rot=0,aceso=True,valores=None,cor=None,gasto=.5,plugues=True):
+def pedal(tipo='brasa',at=(0,0,0),rot=0,aceso=True,valores=None,cor=None,gasto=.5,plugues=True,chave=None,rotulos=True):
     # caixa ~7x12x5 cm (9,6 cm nos de muitos knobs); valores = lista de 0 a 1 no lugar dos padrões
     d=PEDAIS[tipo]; w,h=d['w'],PH; t=tinta(d['tx']); P=[caixote(w,PL,h,.0065,.0026,pintura(cor or d['cor'],gasto=gasto),.003)]; z=h+.003; e=z+.00006
     P+=[bx((-w/2+.0015,-PL/2+.0015,.0015),(w/2-.0015,PL/2-.0015,.0034),borracha(),.0006)]
     col=max(abs(k[1]) for k in d['knobs']); dx={1:.0185 if w<.08 else .0290,1.5:.0212}[col]; r=d['r']
     for i,(n,kx,ky,v) in enumerate(d['knobs']):
-        v=valores[i] if valores else v; x,y=kx*dx,.0425-ky*.0288; P.append(knob(d['est'],r,v,(x,y,z))); P+=escala((x,y,e),r,t); P.append(letra(n,(x,y-r-.0062,e),.0036,t,esp=1.08))
+        v=valores[i] if valores else v; x,y=kx*dx,.0425-ky*.0288; P.append(knob(d['est'],r,v,(x,y,z))); P+=escala((x,y,e),r,t); P+=[letra(n,(x,y-r-.0062,e),.0036,t,esp=1.08)] if rotulos else []
     P.append(letra(d['nome'],(0,-.0172,e),.0158 if w<.08 else .0178,t,F_NOME,esp=1.04)); P.append(letra(d['sub'],(0,-.0275,e),.0036,t,esp=1.35))
-    fy=-.0455; P+=chave_pe((0,fy,z)); lx=.0235 if w<.08 else .031; P+=led((-lx,fy,z),d['luz'],aceso); P+=alavanca((lx,fy,z),d['chave'])
+    fy=-.0455; P+=chave_pe((0,fy,z)); lx=.0235 if w<.08 else .031; P+=led((-lx,fy,z),d['luz'],aceso); P+=alavanca((lx,fy,z),d['chave'] if chave is None else chave)
     D=d['desenho']; pt=lambda x,y:(x,y,e-.0001)
     if D=='raios':
         for i in range(13):
@@ -224,13 +224,14 @@ CABECOTES=dict(
  american=dict(nome='AMERICAN',sub='CLEAN HEAD',casco=('tolex',(.085,.165,.150)),painel=('prata',(.60,.60,.60)),tx=(.03,.03,.035),est='creme',frente=((.44,.34,.19),(.25,.17,.08)),em='cima',metal='cromo',luz=(.15,.55,1),vivo=(.66,.58,.42)),
  british=dict(nome='BRITISH',sub='CRUNCH HEAD',casco=('tolex',(.135,.016,.018)),painel=('preto',(.016,.015,.015)),tx=(.74,.64,.44),est='ponteiro-creme',frente=((.10,.085,.07),(.30,.25,.18)),em='baixo',metal='latao',luz=(1,.42,.05),vivo=(.62,.44,.18)),
  modern=dict(nome='MODERN',sub='HIGH GAIN HEAD',casco=('metal',(.035,.037,.040)),painel=('chumbo',(.13,.135,.145)),tx=(.80,.80,.80),est='torneado',frente='colmeia',em='baixo',metal='preto',luz=(1,.03,.02),vivo=None),
+ tweed=dict(nome='TWEED',sub='SMALL COMBO',casco=('tecido',((.52,.36,.13),(.27,.15,.045))),painel=('ouro',(.62,.41,.14)),tx=(.035,.020,.010),est='saia',frente=((.13,.050,.022),(.30,.17,.075)),em='baixo',metal='latao',luz=(1,.05,.02),vivo=(.30,.10,.04)), # só a caixa
  boutique=dict(nome='BOUTIQUE',sub='HAND WIRED',casco=('madeira',None),painel=('marfim',(.60,.52,.37)),tx=(.075,.030,.015),est='copo',frente='fenda',em='baixo',metal='latao',luz=(.10,.85,.55),vivo=None))
 KNOBS_CAB=(('GAIN',.5),('BASS',.5),('MIDDLE',.55),('TREBLE',.6),('PRESENCE',.4),('MASTER',.45),('LEVEL',.66))
 def _painel(c):
     k,q=c['painel']
     if k in ('ouro','prata','chumbo'): return escovado('painel'+k,q,.30 if k!='chumbo' else .38)
     return pintura(q,0,.25,.36)
-def cabecote(estilo='original',at=(0,0,0),rot=0,ligado=True,valores=None,w=.68,h=.255,d=.24):
+def cabecote(estilo='original',at=(0,0,0),rot=0,ligado=True,valores=None,w=.68,h=.255,d=.24,canal=0):
     # cabeçote de válvulas; pés, alça, painel com sete knobs, entrada, canal, lâmpada e chaves
     c=CABECOTES[estilo]; t=tinta(c['tx']); met={'latao':latao,'cromo':cromo,'preto':preto}[c['metal']](); z0=.016; k,q=c['casco']; pw=.022
     casco=tolex(q) if k=='tolex' else pintura(q,.35,.5,.42) if k=='metal' else nogueira(2.2,0); P=gabinete(w,h,d,z0,casco,pw,.018 if k!='metal' else .006,.004 if k!='metal' else .0015)
@@ -263,7 +264,7 @@ def cabecote(estilo='original',at=(0,0,0),rot=0,ligado=True,valores=None,w=.68,h
     kr=.0150; xs=[-.170+i*.0575 for i in range(7)]
     for i,(n,v) in enumerate(KNOBS_CAB): v=valores[i] if valores else v; P.append(knob(c['est'],kr,v,(xs[i],frente,pm),FRENTE)); P+=escala((xs[i],y,pm),kr,t,FRENTE,11,5,.0046); L(n,xs[i],pm-kr-.0165)
     P+=[cyl((x0+.034,frente,pm),(x0+.034,frente-.004,pm),.0098,cromo(),n=6,smooth=False,bv=.0004),cyl((x0+.034,frente,pm),(x0+.034,frente-.0065,pm),.0072,cromo(),n=32),cyl((x0+.034,frente-.0066,pm),(x0+.034,frente-.0068,pm),.0048,borracha(),n=24)]; L('INPUT',x0+.034,pm-.0315)
-    P+=alavanca((x0+.088,frente,pm),0,FRENTE,1.25); L('CHANNEL',x0+.088,pm-.0315)
+    P+=alavanca((x0+.088,frente,pm),canal,FRENTE,1.25); L('CHANNEL',x0+.088,pm-.0315)
     for s,x in (('CLEAN',-.0155),('LEAD',.0155)): L(s,x0+.088+x,pm+.013,.0042)
     lx=x1-.072; P+=[torno([(.0125,0),(.0125,.003),(.0105,.005),(.0090,.005)],met if c['metal']!='preto' else cromo(),n=40),ball((0,0,.0030),.0092,luzinha(c['luz'],7) if ligado else mat('off',(.1,.02,.02),.1),24,(1,1,.62))]; monta(P[-2:],mw=Matrix.Translation((lx,frente,pm))@FRENTE); L('POWER',lx,pm-.0315)
     P+=alavanca((x1-.030,frente,pm),0,FRENTE@Matrix.Rotation(math.pi/2,4,'Z'),1.35); L('ON',x1-.030,pm+.020,.0048); L('STANDBY',x1-.030,pm-.0315,.0056)
@@ -283,18 +284,18 @@ def falante(x,z,y,r=.150):
 def _papel():
     m=mat('papel cone',(.040,.036,.031),.82); g=G(m); s=g.n.new('ShaderNodeSeparateXYZ'); g.t.links.new(g.co(),s.inputs[0]); g.out(Normal=g.bump(g('TexNoise',Vector=g.co(),Scale=420,Detail=5),.4,.0008),Base_Color=g.mix(1,(.050,.045,.038,1),g.ramp(g('TexNoise',Vector=g.co(),Scale=14,Detail=7),(.3,.6),(.7,1.1)),'MULTIPLY')); return m
 FAL4=((-.176,.216),(.176,.216),(-.176,.562),(.176,.562))
-def caixa(estilo='original',at=(0,0,0),rot=0,w=.76,h=.76,d=.36,furo=.10,pano=True,falantes=True):
-    # caixa 4x12 com alto-falantes atrás do tecido; pano=False mostra os cones. Combina com cabecote(estilo).
-    c=CABECOTES[estilo]; k,q=c['casco']; met={'latao':latao,'cromo':cromo,'preto':preto}[c['metal']](); casco=tolex(q) if k=='tolex' else pintura(q,.35,.5,.42) if k=='metal' else nogueira(1.7,0); z0=.03; H=h-z0; pw=.024
-    P=gabinete(w,H,d,z0,casco,pw,.016,.004); x1=w/2-pw; a,b=z0+pw,h-pw; yb=.030; bf=_m('baffle',lambda:mat('baffle',(.016,.015,.015),.75))
-    P.append(plate(rect(-x1,a,x1,b),[ring(x,z,.143,48) for x,z in FAL4],.016,bf,(0,yb+.008,0),'xz'))
+def caixa(estilo='original',at=(0,0,0),rot=0,w=.76,h=.76,d=.36,furo=.10,pano=True,falantes=True,fal=None,raio=.150,placa='4 × 12'):
+    # caixa com alto-falantes atrás do tecido (fal = centros x, z; padrão 4x12); pano=False mostra os cones. Combina com cabecote(estilo).
+    c=CABECOTES[estilo]; k,q=c['casco']; met={'latao':latao,'cromo':cromo,'preto':preto}[c['metal']](); casco=tolex(q) if k=='tolex' else pintura(q,.35,.5,.42) if k=='metal' else trama(*q,.0030,0) if k=='tecido' else nogueira(1.7,0); z0=.03; H=h-z0; pw=.024
+    P=gabinete(w,H,d,z0,casco,pw,.016,.004); x1=w/2-pw; a,b=z0+pw,h-pw; yb=.030; fal=fal or FAL4; bf=_m('baffle',lambda:mat('baffle',(.016,.015,.015),.75))
+    P.append(plate(rect(-x1,a,x1,b),[ring(x,z,raio*.953,48) for x,z in fal],.016,bf,(0,yb+.008,0),'xz'))
     if falantes:
-        for x,z in FAL4: P+=falante(x,z,yb+.018)
+        for x,z in fal: P+=falante(x,z,yb+.018,raio)
     P+=[tubo([(x,.010,z) for x,z in ((-x1+.002,a+.002),(x1-.002,a+.002),(x1-.002,b-.002),(-x1+.002,b-.002))],.0032,tinta(c['vivo'] or (.40,.28,.11)),True,False)]
     if pano:
         f=c['frente'] if isinstance(c['frente'],tuple) else {'original':((.030,.026,.022),(.155,.120,.070)),'modern':((.018,.018,.019),(.045,.046,.048)),'boutique':((.42,.33,.20),(.22,.13,.06))}[estilo]
         P.append(malha('pano',[(-x1,.012,a),(x1,.012,a),(x1,.012,b),(-x1,.012,b)],[(0,1,2,3)],trama(f[0],f[1],.0021,furo)))
-    nx=-x1+.075; P+=[bx((nx-.045,.004,b-.040),(nx+.045,.010,b-.016),met if c['metal']!='preto' else aluminio(),.0012),letra('4 × 12',(nx,.00395,b-.028),.0135,tinta((.02,.012,.008)),F_NOME,(math.pi/2,0,0),esp=1.1)]
+    nx=-x1+.075; P+=[bx((nx-.045,.004,b-.040),(nx+.045,.010,b-.016),met if c['metal']!='preto' else aluminio(),.0012),letra(placa,(nx,.00395,b-.028),.0135,tinta((.02,.012,.008)),F_NOME,(math.pi/2,0,0),esp=1.1)]
     for sx in (-1,1):
         P+=[bx((sx*(w/2-.004),d/2-.075,h*.56),(sx*(w/2+.003),d/2+.075,h*.56+.085),preto(),.003),bx((sx*(w/2+.0025),d/2-.055,h*.56+.018),(sx*(w/2+.0036),d/2+.055,h*.56+.066),borracha(),.0005)]
         for y in (.05,d-.05): P.append(cyl((sx*(w/2-.06),y,0),(sx*(w/2-.06),y,z0+.002),.022,borracha(),r2=.027,n=28,bv=.003))
@@ -310,7 +311,7 @@ def medidor(w,h,val=.55,ligado=True):
     P+=[tubo([pt(i/30,r) for i in range(22)],.00030,k),tubo([pt(i/30,r) for i in range(21,31)],.00075,v)]
     for i,n in enumerate(('20','10','7','5','3','1','0','1','3')): u=(0,.2,.32,.43,.55,.66,.72,.84,1)[i]; P+=[tubo([pt(u,r),pt(u,r*1.09)],.0003,k if i<7 else v,smooth=False),letra(n,pt(u,r*1.18),h*.088,k if i<7 else v,rot=(math.pi/2,0,0))]
     P+=[letra('GAIN REDUCTION',(0,e,cz+h*.30),h*.066,k,rot=(math.pi/2,0,0),esp=1.2),letra('dB',(0,e,cz+h*.44),h*.095,k,F_NOME,(math.pi/2,0,0))]
-    q=pt(val,r*1.05); P+=[tubo([(0,-.0042,cz),(q[0],-.0042,q[2])],.00035,tinta((.01,.01,.01)),smooth=False),cyl((0,-.001,cz-.002),(0,-.0065,cz-.002),h*.10,baquelite(),n=32,bv=.001)]
+    q=pt(val or 0,r*1.05); P+=[] if val is None else [tubo([(0,-.0042,cz),(q[0],-.0042,q[2])],.00035,tinta((.01,.01,.01)),smooth=False)]; P+=[cyl((0,-.001,cz-.002),(0,-.0065,cz-.002),h*.10,baquelite(),n=32,bv=.001)]
     P.append(malha('vidro',[(-w/2,-.0085,-h/2),(w/2,-.0085,-h/2),(w/2,-.0085,h/2),(-w/2,-.0085,h/2)],[(0,1,2,3)],vidro_v())); return P
 U=.0445
 def compressor(at=(0,0,0),rot=0,valores=(.45,.35,.55,.4,.6),agulha=.42,ligado=True,cor=(.026,.034,.045)):
@@ -320,7 +321,7 @@ def compressor(at=(0,0,0),rot=0,valores=(.45,.35,.55,.4,.6),agulha=.42,ligado=Tr
     P+=[p for s in (-1,1) for p in (bx((s*(W/2-.022)-.004,-.030,.018),(s*(W/2-.022)+.004,-.022,H-.018),cromo(),.003),cyl((s*(W/2-.022),0,.022),(s*(W/2-.022),-.026,.022),.004,cromo(),n=16),cyl((s*(W/2-.022),0,H-.022),(s*(W/2-.022),-.026,H-.022),.004,cromo(),n=16))]
     P+=[letra('PUNHO',(-.166,y,zc+.012),.0235,t,F_NOME,(math.pi/2,0,0),esp=1.05),letra('TUBE COMPRESSOR',(-.166,y,zc-.006),.0049,t,rot=(math.pi/2,0,0),esp=1.25)]
     P+=led((-.186,0,zc-.024),(1,.05,.02),ligado,.0028,FRENTE)+alavanca((-.150,0,zc-.024),1,FRENTE,1.1); P+=monta(medidor(.088,.062,agulha,ligado),(-.062,0,zc))
-    for i,(n,x,r) in enumerate((('INPUT',.022,.0135),('RATIO',.068,.0105),('ATTACK',.106,.0105),('RELEASE',.144,.0105),('OUTPUT',.190,.0135))): P.append(knob('torneado',r,valores[i],(x,0,zc+.006),FRENTE)); P+=escala((x,y,zc+.006),r,t,FRENTE,11,5,.0040); P.append(letra(n,(x,y,zc-.0275),.0050,t,rot=(math.pi/2,0,0),esp=1.12))
+    for i,(n,x,r) in enumerate((('SUSTAIN',.022,.0135),('ATTACK',.068,.0105),('RELEASE',.106,.0105),('BLEND',.144,.0105),('LEVEL',.190,.0135))): P.append(knob('torneado',r,valores[i],(x,0,zc+.006),FRENTE)); P+=escala((x,y,zc+.006),r,t,FRENTE,11,5,.0040); P.append(letra(n,(x,y,zc-.0275),.0050,t,rot=(math.pi/2,0,0),esp=1.12))
     return _fim(P,at,rot)
 def rack(at=(0,0,0),rot=0,ligado=True,pe=.30,**kw):
     # móvel de nogueira de 4U: respiro, Punho, painel de conexões com cabos; pés de palito

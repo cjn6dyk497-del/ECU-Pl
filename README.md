@@ -1,7 +1,7 @@
 # Plugins de guitarra e voz
 
 Uma cadeia de guitarra completa (**Rig**), seis pedais avulsos, dez efeitos de voz
-(**Coro**) e uma sala simulada com reverb e delay (**Sala**), em VST3, AU (Mac),
+(**Coro**), uma sala simulada com reverb e delay (**Sala**) e o **Rig 2**, em VST3, AU (Mac),
 AAX (Pro Tools, ver abaixo) e versão standalone. Feitos em C++ com
 [JUCE](https://juce.com). Todos aceitam trilhas mono ou estéreo.
 
@@ -112,6 +112,31 @@ magenta na terceira.
   e móveis só mudam de lugar e de distância. O resto da foto estica um pouco; o som segue o
   valor exato.
 - São 42 presets, de cabine a catedral, mais espaços incomuns, ar livre, delays e efeitos.
+
+## Rig 2: o amplificador, a caixa e o lugar
+
+A evolução do Rig, num plugin separado: os projetos feitos com o Rig continuam iguais. Em
+cima está o equipamento dentro do lugar; no meio, a corrente de sinal; embaixo, a peça
+escolhida vista de perto, com os knobs de verdade.
+
+| Workshop | Studio | Tweed |
+|---|---|---|
+| ![Workshop](docs/rig2-workshop.png) | ![Studio](docs/rig2-studio.png) | ![Tweed](docs/rig2-tweed.png) |
+
+- **Clique em qualquer peça** da cena para abri-la. As setas dos lados trocam de lugar.
+- **Head**: cinco cabeçotes (*Original*, *American*, *British*, *Modern*, *Boutique*), cada um
+  com canais *Clean*, *Crunch* e *Lead*. São circuitos simulados inspirados nas famílias
+  clássicas, não cópias de um modelo.
+- **Cab & Mic**: cinco caixas e quatro microfones. Arraste o microfone sobre o alto-falante:
+  para o lado, do centro brilhante à borda escura; para baixo, para longe da caixa. Com a
+  caixa desligada, dá para usar um plugin de IR depois.
+- **Punho**: compressor de rack com três modos: *Opto* (lento), *FET* (rápido) e *Pedal*.
+- **Pedais**: Faísca, Brasa, Dobra, Eco e Mola. A chave de pé liga; a chavinha troca a variação.
+- **Room**: Tracking Room, Night Club, Living Room e Warehouse. O som do lugar é calculado
+  pelo mesmo motor da Sala, com as medidas e os materiais dele.
+- **Corrente**: arraste para mudar a ordem; a luz liga e desliga. *Input*, *Gate* e *Output*
+  ficam nas pontas.
+- São 26 presets, do limpo de jazz ao grave afinado baixo.
 
 ## Os efeitos de guitarra e suas variações
 
@@ -263,6 +288,7 @@ plugins/Rig/RigEngine.h            cadeia reordenável (sem JUCE)
 plugins/Rig/RigEditor.*            janela do Rig
 plugins/Coro/                      efeitos de voz: PitchBlock.h, VoiceFx.h, presets e janela
 plugins/Sala/                      RoomModel.h (geometria), RoomEngine.h (som), RoomView.h (cena), assets/ (fotos e objetos)
+plugins/Rig2/                      Rig2Engine.h (cadeia), AmpHead.h, Cabinet.h, CompEngine.h (som), Rig2Editor.cpp (janela), assets/ (fotos)
 common/plugin/Presets.h            presets de fábrica
 tests/                             testes dos motores
 tools/*_snapshot.cpp               imagens e testes das janelas
