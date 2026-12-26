@@ -69,10 +69,26 @@ jobs:
           cp -R build/*_artefacts/Release/AU/*.component ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
           sleep 3
-          for code in Rig1 Fai1 Bra1 Val1 Dob1 Eco1 Mol1; do
+          for code in Rig1 Fai1 Bra1 Val1 Dob1 Eco1 Mol1 Cor1 Sal1; do
             auval -v aufx $code Gtpl > auval.log 2>&1 || { tail -60 auval.log; echo "auval falhou: $code"; exit 1; }
             echo "auval $code: ok"
           done
+
+      # As janelas também são conferidas no Mac: lá as imagens passam por outro caminho do sistema.
+      - name: Conferir janelas (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cmake -B conferir -DCMAKE_BUILD_TYPE=Release -DGUITAR_PLUGINS_SNAPSHOT=ON -DCMAKE_OSX_ARCHITECTURES=arm64
+          cmake --build conferir --config Release --parallel 4 --target sala_snapshot
+          mkdir -p imagens
+          ./conferir/sala_snapshot imagens
+
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'macOS'
+        with:
+          name: imagens-macOS
+          path: imagens
+          if-no-files-found: ignore
 
       - name: Juntar arquivos
         shell: bash
