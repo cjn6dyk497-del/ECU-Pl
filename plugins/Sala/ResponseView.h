@@ -71,9 +71,6 @@ public:
         auto area = getLocalBounds().toFloat();
         plot = area.withTrimmedLeft (44).withTrimmedRight (16).withTrimmedTop (30).withTrimmedBottom (22);
 
-        g.setColour (c.text);
-        g.setFont (skin::smallCaps (10.5f, 0.2f));
-        g.drawText ("TIME RESPONSE", 14, 8, 200, 14, juce::Justification::centredLeft);
         paintLegend (g, c);
 
         // Grades.
@@ -207,23 +204,38 @@ private:
         g.strokePath (line, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved));
     }
 
+    // Título e legenda na mesma linha; se a letra do sistema for larga, o título encurta.
     void paintLegend (juce::Graphics& g, const PlotColours& c) const
     {
         std::vector<std::pair<const char*, juce::Colour>> items { { "DIRECT", PlotColours::direct() }, { "1", bounceColour (1) }, { "2", bounceColour (2) }, { "3", bounceColour (3) }, { "TAIL", PlotColours::tail() } };
         if (scene.p.delayOn)
             items.push_back ({ "DELAY", PlotColours::echo() });
         const auto font = skin::smallCaps (10.0f, 0.1f);
-        g.setFont (font);
-        float x = static_cast<float> (getWidth()) - 16.0f + 18.0f;
+        const auto titleFont = skin::smallCaps (10.5f, 0.2f);
+        const auto count = static_cast<float> (items.size());
+        float words = 0.0f, gap = 0.0f;
         for (const auto& item : items)
-            x -= 32.0f + juce::GlyphArrangement::getStringWidth (font, item.first);
+            words += juce::GlyphArrangement::getStringWidth (font, item.first);
+        for (const char* title : { "TIME RESPONSE", "TIME", "" })
+        {
+            const float used = *title != 0 ? juce::GlyphArrangement::getStringWidth (titleFont, title) + 12.0f : 0.0f;
+            gap = juce::jmin (32.0f, (static_cast<float> (getWidth()) - 30.0f - used - words) / count);
+            if (gap < 22.0f && *title != 0)
+                continue;
+            g.setColour (c.text);
+            g.setFont (titleFont);
+            g.drawText (title, 14, 8, 200, 14, juce::Justification::centredLeft);
+            break;
+        }
+        g.setFont (font);
+        float x = static_cast<float> (getWidth()) - 16.0f + gap - 14.0f - words - gap * count;
         for (const auto& [name, colour] : items)
         {
             g.setColour (colour);
             g.fillRoundedRectangle (x, 11.0f, 9.0f, 9.0f, 2.0f);
             g.setColour (c.text);
             g.drawText (name, juce::Rectangle<float> (x + 14.0f, 8.0f, 80.0f, 15.0f), juce::Justification::centredLeft);
-            x += 32.0f + juce::GlyphArrangement::getStringWidth (font, name);
+            x += gap + juce::GlyphArrangement::getStringWidth (font, name);
         }
     }
 
