@@ -674,7 +674,7 @@ void checkCamera()
                 for (const auto& body : sheet->body)
                     widest = juce::jmax (widest, body.getWidth() / sheet->info->perMetre);
                 const double metres = prop.body().getWidth() / camera.pixelsPerMetre ({ at.x, at.y, 0.0 });
-                check (metres > 0.05 && metres < 1.21 * widest, juce::String (key) + " em " + arena.key + ": " + juce::String (metres, 2) + " m de largura na sala");
+                check (metres > 0.05 && metres < 1.01 * juce::jmax (1.2 * widest, sheet->info->tubeBottom > 0.0f ? 0.75 : 0.0), juce::String (key) + " em " + arena.key + ": " + juce::String (metres, 2) + " m de largura na sala");
             }
         }
     }

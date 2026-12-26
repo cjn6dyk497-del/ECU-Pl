@@ -218,6 +218,10 @@ public:
     // Onde o objeto aparece, em pixels lógicos. Vazio se não há o que mostrar.
     juce::Rectangle<float> body() const { return shown ? box : juce::Rectangle<float>(); }
 
+    // Um microfone no pedestal é fino demais para se ver a 40 m: cresce mais, só em cima, porque o tubo mantém a altura.
+    static double mostEnlarged (const SpriteInfo& i, double broad) { return i.tubeBottom > i.tubeTop ? juce::jlimit (1.2, 2.0, 1.2 * 0.6 / juce::jmax (0.1, broad)) : 1.2; }
+    static constexpr double clearPerMetre = 74.0; // px por metro em que já se vê bem
+
     // at: ponto que soa (ou ouve); facing: para onde a frente olha. widest: largura máxima na tela.
     void place (const ArenaCamera& camera, Vec3 at, Vec3 facing, bool fromBehind, float widest)
     {
@@ -242,7 +246,8 @@ public:
             stale = true;
         }
         const double real = camera.pixelsPerMetre (base);
-        perMetre = static_cast<float> (juce::jmax (real, juce::jmin (real * mostEnlarged, clearPerMetre))); // proporcional aos móveis; só lá no fundo cresce um pouco
+        const double broad = sheet->body[static_cast<std::size_t> (frame)].getWidth() / i.perMetre;
+        perMetre = static_cast<float> (juce::jmax (real, juce::jmin (real * mostEnlarged (i, broad), clearPerMetre))); // proporcional aos móveis; só lá no fundo cresce um pouco
         perMetre = juce::jmin (perMetre, widest * i.perMetre / juce::jmax (1.0f, sheet->body[static_cast<std::size_t> (frame)].getWidth()));
         const float k = perMetre / i.perMetre;
         const auto foot = camera.project (base);
@@ -327,7 +332,6 @@ private:
     }
 
     static constexpr double turnTime = 0.14;
-    static constexpr double mostEnlarged = 1.2, clearPerMetre = 74.0; // px por metro em que já se vê bem
     std::shared_ptr<const Sheet> sheet;
     juce::Image lit, sized, previous, reflection;
     Lighting used;
