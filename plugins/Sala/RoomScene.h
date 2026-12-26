@@ -16,7 +16,7 @@ struct RoomScene
 {
     Params p;      // as medidas desenhadas; na planta e nos gráficos, as próprias
     Params actual; // as que soam
-    std::vector<Reflection> reflections;
+    std::vector<Reflection> reflections, shown;
     std::array<double, numBands> rt60 {};
 
     void update (const Params& params)
@@ -29,6 +29,20 @@ struct RoomScene
         actual = real;
         reflections = computeReflections (p, 3);
         rt60 = computeRt60 (actual);
+
+        // Na sala só entram as mais fortes de cada ordem, para as linhas não taparem o lugar.
+        shown.clear();
+        for (int order = 0; order <= 3; ++order)
+        {
+            std::vector<const Reflection*> same;
+            for (const auto& r : reflections)
+                if (r.order == order && ! (r.echo && order == 1)) // a margem devolve quase nada
+                    same.push_back (&r);
+            const auto most = juce::jmin (same.size(), static_cast<std::size_t> (order < 2 ? 6 : (order == 2 ? (p.openAir ? 3 : 6) : 3)));
+            std::partial_sort (same.begin(), same.begin() + static_cast<std::ptrdiff_t> (most), same.end(), [] (const auto* a, const auto* b) { return a->gain > b->gain; });
+            for (std::size_t i = 0; i < most; ++i)
+                shown.push_back (*same[i]);
+        }
     }
 
     double midRt60() const { return 0.5 * (rt60[2] + rt60[3]); }
@@ -67,6 +81,15 @@ struct RoomScene
         return juce::jlimit (0.0, 1.0, r.gain * juce::jmax (0.5, pathLength (r)) / juce::jmax (1.0e-9, d.gain * juce::jmax (0.5, pathLength (d))));
     }
 
+    // Quanto a onda aparece no desenho: cada batida tira um pouco, sem sumir antes da hora.
+    float waveLevel (const Reflection& r, float fade, float level) const
+    {
+        static constexpr float share[] { 1.0f, 0.95f, 0.80f, 0.66f };
+        if (r.echo) // chega muito depois, quando a primeira onda já se foi
+            return level * (r.order == 2 ? 0.75f : 0.5f);
+        return fade * static_cast<float> (std::pow (strength (r), 0.45)) * share[juce::jlimit (0, 3, r.order)];
+    }
+
     static double fold (double v, double size)
     {
         double m = std::fmod (v, 2.0 * size);
@@ -102,6 +125,17 @@ struct RoomScene
         return points;
     }
 };
+
+// A cor do som conta as batidas: o direto, a primeira reflexão, a segunda e assim por diante.
+// Vale para a sala, a planta e o gráfico no tempo.
+constexpr int lastBounce = 4;
+inline juce::Colour bounceColour (int bounces)
+{
+    static const juce::uint32 colours[lastBounce + 1] { 0xfffff6e0, 0xffffd21f, 0xffff6b35, 0xfff03fa8, 0xff8f7bff };
+    return juce::Colour (colours[juce::jlimit (0, lastBounce, bounces)]);
+}
+// No ar livre a ordem 1 é a margem; o primeiro eco das encostas também bateu uma vez só.
+inline int bouncesOf (const Reflection& r) { return r.echo && r.order > 1 ? r.order - 1 : r.order; }
 
 inline juce::Colour materialColour (int m)
 {
@@ -178,7 +212,14 @@ public:
         return best;
     }
     static double radiusOf (const RoomScene& scene, const Pulse& q) { return q.age / slowMotion (scene) * speedOfSound; }
-    static double endRadius (const RoomScene& scene) { return 2.4 * scene.diagonal(); }
+    static double endRadius (const RoomScene& scene)
+    {
+        double end = 2.4 * scene.diagonal();
+        for (const auto& r : scene.shown)
+            if (r.echo) // até o eco passar por quem ouve
+                end = juce::jmax (end, scene.pathLength (r) + 0.6 * scene.diagonal());
+        return end;
+    }
     static float fadeOf (const RoomScene& scene, const Pulse& q)
     {
         const double t = radiusOf (scene, q) / endRadius (scene);

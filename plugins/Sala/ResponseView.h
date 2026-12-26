@@ -18,10 +18,10 @@ struct PlotColours
                  juce::Colour (0xffa79c8e), juce::Colour (0xfff2ebdf), p.accent };
     }
 
-    static juce::Colour direct() { return juce::Colour (0xffffe2a0); }
+    static juce::Colour direct() { return bounceColour (0); }
     static juce::Colour early() { return juce::Colour (0xff7fd8ff); }
     static juce::Colour tail() { return juce::Colour (0xff5b8fd6); }
-    static juce::Colour echo() { return juce::Colour (0xffff8f6b); }
+    static juce::Colour echo() { return juce::Colour (0xff5fd9a5); }
 };
 
 //==============================================================================
@@ -32,7 +32,7 @@ public:
     ResponseView()
     {
         setOpaque (true);
-        setTooltip ("What reaches the listener over time: direct sound, early reflections, tail and delay repeats.");
+        setTooltip ("What reaches the listener over time: direct sound, reflections coloured by how many times they bounced, tail and delay repeats.");
     }
 
     void setSkin (int s)
@@ -116,7 +116,7 @@ public:
                 continue;
             const double t = pre + scene.gapOf (r);
             bar (g, t, 20.0 * std::log10 (juce::jmax (1.0e-6, r.gain)) + fader,
-                 PlotColours::early().withMultipliedAlpha (r.order == 1 ? 1.0f : (r.order == 2 ? 0.7f : 0.45f)), r.order == 1 ? 2.4f : 1.5f, heat (t));
+                 bounceColour (bouncesOf (r)).withMultipliedAlpha (r.order < 3 || r.echo ? 1.0f : 0.8f), r.order == 1 ? 2.4f : 1.5f, heat (t));
         }
         if (p.delayOn && p.delayLevel > -35.9f)
         {
@@ -209,7 +209,7 @@ private:
 
     void paintLegend (juce::Graphics& g, const PlotColours& c) const
     {
-        std::vector<std::pair<const char*, juce::Colour>> items { { "DIRECT", PlotColours::direct() }, { "EARLY", PlotColours::early() }, { "TAIL", PlotColours::tail() } };
+        std::vector<std::pair<const char*, juce::Colour>> items { { "DIRECT", PlotColours::direct() }, { "1", bounceColour (1) }, { "2", bounceColour (2) }, { "3", bounceColour (3) }, { "TAIL", PlotColours::tail() } };
         if (scene.p.delayOn)
             items.push_back ({ "DELAY", PlotColours::echo() });
         const auto font = skin::smallCaps (10.0f, 0.1f);

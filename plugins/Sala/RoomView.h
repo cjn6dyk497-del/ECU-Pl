@@ -582,8 +582,7 @@ private:
     juce::Colour accent() const { return juce::Colour (arena->accent); }
     juce::Colour waveColour (int order) const
     {
-        return order == 0 ? accent().interpolatedWith (juce::Colours::white, 0.5f)
-                          : accent().interpolatedWith (juce::Colours::white, 0.34f - 0.12f * static_cast<float> (order - 1));
+        return bounceColour (order);
     }
 
     // Tudo que brilha: vai para a camada desfocada.
@@ -692,12 +691,9 @@ private:
         {
             const double R = SoundMotion::radiusOf (scene, pulse);
             const float fade = SoundMotion::fadeOf (scene, pulse);
-            for (const auto& r : scene.reflections)
+            for (const auto& r : scene.shown)
             {
-                // Poucas linhas, para o lugar aparecer: a segunda batida é só luz, sem traço.
-                if (r.order > (soft && ! r.echo ? 2 : 1)) // o eco de longe não nasce nestas paredes
-                    continue;
-                const float a = fade * static_cast<float> (std::pow (scene.strength (r), 0.7)) * (r.order == 0 ? 1.0f : (r.order == 1 ? 0.42f : 0.14f));
+                const float a = scene.waveLevel (r, fade, pulse.level);
                 if (a < 0.05f)
                     continue;
                 // Atrás da onda direta vai uma ondulação mais fraca.
@@ -723,8 +719,8 @@ private:
                     if (path.isEmpty())
                         continue;
                     const float level = a * (ripple == 0 ? 1.0f : 0.34f / static_cast<float> (ripple));
-                    const float width = soft ? (r.order == 0 ? 8.0f : 5.0f) : (r.order == 0 ? 2.3f : 1.2f) - 0.7f * static_cast<float> (ripple);
-                    g.setColour (waveColour (r.order).withAlpha (juce::jmin (1.0f, level * (soft ? 0.55f : 0.85f))));
+                    const float width = soft ? (r.order == 0 ? 8.0f : 5.0f) : (r.order == 0 ? 2.4f : (r.order == 1 ? 2.1f : 1.7f)) - 0.7f * static_cast<float> (ripple);
+                    g.setColour (waveColour (bouncesOf (r)).withAlpha (juce::jmin (1.0f, level * (soft ? 0.55f : 0.85f))));
                     g.strokePath (path, juce::PathStrokeType (juce::jmax (0.9f, width), juce::PathStrokeType::curved));
                 }
             }
@@ -738,18 +734,17 @@ private:
             return;
         const bool handling = dragging == Target::source || dragging == Target::listener || hover == Target::source || hover == Target::listener;
         const float base = handling ? 0.55f : (editing ? 0.22f : 0.0f);
-        for (const auto& r : scene.reflections)
+        for (const auto& r : scene.shown)
         {
-            if (r.order > 1)
+            if (r.echo) // o caminho sai da sala
                 continue;
             const auto level = static_cast<float> (scene.strength (r));
-            const auto colour = waveColour (r.order);
-            if (base > 0.0f)
+            if (base > 0.0f && r.order < 2)
             {
                 const auto points = scene.rayPoints (r);
-                g.setColour (colour.withAlpha (base * (r.order == 0 ? 1.0f : 0.25f + 0.6f * level)));
                 for (std::size_t i = 1; i < points.size(); ++i)
                 {
+                    g.setColour (waveColour (static_cast<int> (i) - 1).withAlpha (base * (r.order == 0 ? 1.0f : 0.25f + 0.6f * level))); // muda de cor a cada batida
                     juce::Line<float> line;
                     if (! camera.line (points[i - 1], points[i], line))
                         continue;
@@ -766,14 +761,16 @@ private:
                 const double t = SoundMotion::radiusOf (scene, q) / juce::jmax (0.01, scene.pathLength (r));
                 if (t >= 1.0)
                     continue;
-                const auto at = scene.rayPoints (r, juce::jmax (1.0e-6, t)).back();
+                const auto way = scene.rayPoints (r, juce::jmax (1.0e-6, t));
+                const auto at = way.back();
+                const auto colour = waveColour (static_cast<int> (way.size()) - 2);
                 if (! camera.inFront (at))
                     continue;
                 const auto c = camera.project (at);
                 const float a = juce::jlimit (0.0f, 1.0f, (0.3f + 0.7f * level) * q.level), size = r.order == 0 ? 4.0f : 2.8f;
-                g.setColour (colour.withAlpha (a * 0.3f));
+                g.setColour (colour.withAlpha (a * 0.45f));
                 g.fillEllipse (c.x - size * 2.2f, c.y - size * 2.2f, size * 4.4f, size * 4.4f);
-                g.setColour (juce::Colours::white.withAlpha (a));
+                g.setColour (colour.interpolatedWith (juce::Colours::white, 0.35f).withAlpha (a));
                 g.fillEllipse (c.x - size, c.y - size, 2 * size, 2 * size);
             }
         }
@@ -960,7 +957,7 @@ private:
     void paintHandles (juce::Graphics& g) const
     {
         // As linhas não passam por cima do título, da planta nem da barra de baixo.
-        const auto free = getLocalBounds().withTrimmedRight (covered).toFloat().withTrimmedTop (cornerWidth > 0 ? 274.0f : 226.0f).withTrimmedBottom (180.0f) - offset();
+        const auto free = getLocalBounds().withTrimmedRight (covered).toFloat().withTrimmedTop (cornerWidth > 0 ? 274.0f : 244.0f).withTrimmedBottom (180.0f) - offset();
         const juce::String names[] { "W ", "L ", "H " };
         const Target targets[] { Target::widthTag, Target::lengthTag, Target::heightTag };
         for (std::size_t i = 0; i < handles.size(); ++i)
@@ -1079,13 +1076,13 @@ private:
         if (key != titleKey)
         {
             titleKey = key;
-            title = juce::Image (juce::Image::ARGB, juce::jmax (1, juce::roundToInt ((free + 76.0f) * scale)), juce::roundToInt (150.0 * scale), true, juce::SoftwareImageType());
+            title = juce::Image (juce::Image::ARGB, juce::jmax (1, juce::roundToInt ((free + 76.0f) * scale)), juce::roundToInt (170.0 * scale), true, juce::SoftwareImageType());
             juce::Graphics t (title);
             t.addTransform (juce::AffineTransform::translation (16.0f - left, -72.0f).scaled (static_cast<float> (scale)));
             drawTitle (t, left, free, facts);
         }
         // Faixas: contador, nome, frase e números.
-        const std::pair<float, float> strips[] { { 0.0f, 26.0f }, { 26.0f, 95.0f }, { 95.0f, 123.0f }, { 123.0f, 150.0f } };
+        const std::pair<float, float> strips[] { { 0.0f, 26.0f }, { 26.0f, 95.0f }, { 95.0f, 123.0f }, { 123.0f, 170.0f } };
         const double delays[] { 0.0, 0.06, 0.18, 0.3 };
         juce::Graphics::ScopedSaveState saved (g);
         g.addTransform (juce::AffineTransform::scale (static_cast<float> (1.0 / scale)));
@@ -1155,6 +1152,21 @@ private:
         row (arena->tagline, { left, 168.0f, free, 24.0f }, juce::Colours::white.withAlpha (0.9f * dim));
         g.setFont (skin::smallCaps (11.0f, 0.12f));
         row (facts, { left, 199.0f, free, 16.0f }, accent().interpolatedWith (juce::Colours::white, 0.35f).withAlpha (dim));
+
+        // Quantas vezes o som já bateu, por cor.
+        float x = left;
+        const auto key = [&] (const juce::String& text, int bounces) {
+            g.setColour (juce::Colours::black.withAlpha (0.55f * dim));
+            g.fillEllipse (x - 1.0f, 222.0f, 12.0f, 12.0f);
+            g.setColour (waveColour (bounces).withAlpha (dim));
+            g.fillEllipse (x + 0.5f, 223.5f, 9.0f, 9.0f);
+            row (text, { x + 15.0f, 220.0f, 90.0f, 16.0f }, juce::Colours::white.withAlpha (0.85f * dim));
+            x += 15.0f + juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 16.0f;
+        };
+        key ("DIRECT", 0);
+        key ("1 BOUNCE", 1);
+        key ("2", 2);
+        key ("3", 3);
     }
 
     //==============================================================================

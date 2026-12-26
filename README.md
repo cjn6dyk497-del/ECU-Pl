@@ -75,7 +75,9 @@ tenta os próximos palpites, porque uma melodia de poucas notas cabe em mais de 
 Catorze lugares, da catedral à cabine de voz. Escolha as medidas, os materiais e a
 posição da fonte e do ouvinte (a cabeça de microfones). O
 desenho e o som usam a mesma conta: a cada ataque do áudio, a onda sai da fonte, bate
-nas paredes e perde força conforme o material, em câmera lenta.
+nas paredes e perde força conforme o material, em câmera lenta. A cor diz quantas vezes a
+onda já bateu: branca no som direto, amarela na primeira reflexão, laranja na segunda e
+magenta na terceira.
 
 | Workshop | Studio | Tweed |
 |---|---|---|
@@ -94,8 +96,9 @@ nas paredes e perde força conforme o material, em câmera lenta.
 - **Open air** (no menu do teto ou na aba *Reverb*) tira as paredes e o teto: o som vai
   embora e volta depois como eco das encostas, sem cauda de sala. As medidas dizem a que
   distância elas estão; *Decay*, quantos ecos voltam. O lago congelado já entra assim.
-- A imagem acompanha as medidas só até onde os móveis não deformam; o som segue o valor
-  exato.
+- A imagem acompanha as medidas sem esticar o que é solto: bateria, biombos, amplificadores
+  e móveis só mudam de lugar e de distância. O resto da foto estica um pouco; o som segue o
+  valor exato.
 - São 42 presets, de cabine a catedral, mais espaços incomuns, ar livre, delays e efeitos.
 
 ## Os efeitos de guitarra e suas variações

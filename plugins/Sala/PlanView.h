@@ -55,11 +55,11 @@ public:
         for (const auto& pulse : motion.pulses)
         {
             const double R = SoundMotion::radiusOf (scene, pulse);
-            for (const auto& q : scene.reflections)
+            for (const auto& q : scene.shown)
             {
-                if (q.order > (q.echo ? 1 : 2) || q.z < 0.0 || q.z >= R)
+                if (q.z < 0.0 || q.z >= R)
                     continue;
-                const float a = SoundMotion::fadeOf (scene, pulse) * static_cast<float> (scene.strength (q));
+                const float a = scene.waveLevel (q, SoundMotion::fadeOf (scene, pulse), pulse.level);
                 if (a < 0.04f)
                     continue;
                 const double radius = std::sqrt (R * R - q.z * q.z);
@@ -76,7 +76,7 @@ public:
                             path.lineTo (pt);
                     }
                 });
-                g.setColour ((q.order == 0 ? accent.interpolatedWith (juce::Colours::white, 0.6f) : accent).withAlpha (a));
+                g.setColour (bounceColour (bouncesOf (q)).withAlpha (juce::jmin (1.0f, a)));
                 g.strokePath (path, juce::PathStrokeType (q.order == 0 ? 1.8f : 1.1f));
             }
         }

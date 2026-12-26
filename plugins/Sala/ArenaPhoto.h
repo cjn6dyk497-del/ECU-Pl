@@ -8,8 +8,14 @@
 //   <key>.jpg      imagem do lugar com as medidas e os materiais do preset do cenário
 //   <key>-luz.jpg  luz que chega às superfícies, linear: sRGB (luz / lightRange)
 //   <key>-id.png   R = parede, G = piso, B = teto; preto = móvel
+//
+// Onde há móveis e instrumentos soltos (LooseInfo.h), eles não esticam: a sala é esticada vazia e
+// cada grupo volta por cima, inteiro, do tamanho certo e no ponto do piso em que estava.
+//   <key>-vazio.jpg  o lugar sem os soltos; aí a luz e o id também são sem eles
+//   <key>-solto.png  R = quanto é objeto, G = grupo x 20, B = sombra e reflexo em volta (128 = nada)
 
 #include "ArenaCamera.h"
+#include "LooseInfo.h"
 #include "PhotoTextures.h"
 #include "SalaPresets.h"
 
@@ -93,6 +99,7 @@ struct Summary
 struct Photo
 {
     std::vector<Raster> levels; // cada um com metade do anterior
+    std::vector<Raster> bare, loose; // sem os soltos; e onde eles estão. Vazios se o cenário não tem
     Raster id;
     struct Light // log2 da luz em 1/512 de ponto
     {
@@ -310,6 +317,16 @@ namespace detail
             if (whole)
             {
                 decode (key + "id_png", photo->id);
+                Raster bare, loose;
+                if (decode (key + "vazio_jpg", bare) && decode (key + "solto_png", loose))
+                {
+                    photo->bare.push_back (std::move (bare));
+                    photo->loose.push_back (std::move (loose));
+                    while (photo->bare.size() < photo->levels.size())
+                        photo->bare.push_back (halved (photo->bare.back()));
+                    for (int i = 0; i < 2; ++i)
+                        photo->loose.push_back (halved (photo->loose.back()));
+                }
                 if (decode (key + "luz_jpg", light))
                     readLight (light, *photo);
             }
@@ -319,7 +336,7 @@ namespace detail
         return photo;
     }
 
-    // As duas últimas imagens abertas (uns 12 MB cada) e o resumo de todas as que já passaram.
+    // As duas últimas imagens abertas (uns 12 MB cada, o dobro com os soltos à parte) e o resumo de todas as que já passaram.
     struct Store
     {
         juce::CriticalSection loading, summaries;
@@ -409,10 +426,20 @@ inline Fit fitOf (const Arena& arena, const Params& p)
 // parecerem de borracha; então a sala desenhada segue a de verdade de perto nas mudanças
 // pequenas e vai cedendo nas grandes. Numa sala maior, quem toca e quem ouve também ficam menores,
 // só não tanto quanto deveriam, para não sumirem. O som não passa por aqui.
-constexpr double mostSkew = 0.32;   // oitavas entre largura e altura: até 1,25 para 1
+constexpr double mostSkew = 0.32;   // oitavas entre largura e altura: até 1,25 para 1, com os móveis à parte
+constexpr double leastSkew = 0.12;  // idem onde bancos e poltronas são parte do lugar: até 1,09 para 1
 constexpr double mostCloser = 1.0;  // oitavas que a foto pode crescer...
 constexpr double sizeShare = 0.6;   // quanto do tamanho geral aparece nas pessoas e nos instrumentos
 constexpr double mostFarther = 0.5; // ...e encolher, até faltar imagem nas bordas
+
+// Lugares com bancos, poltronas, estantes ou canteiros que fazem parte da foto: a sala muda mais de tamanho que de forma.
+inline bool furnished (const Arena& arena)
+{
+    for (const char* key : { "chapel", "cathedral", "concerthall", "warehouse", "greenhouse" })
+        if (juce::String (arena.key) == key)
+            return true;
+    return false;
+}
 
 inline double easing (double x, double most) { return most * std::tanh (x / most); }
 
@@ -421,7 +448,7 @@ inline Params stagedSize (const Arena& arena, Params p)
 {
     const auto& from = original (arena);
     const double w = std::log2 (p.width / from.width), l = std::log2 (p.length / from.length), h = std::log2 (p.height / from.height);
-    const double skew = easing (h - w, mostSkew), near = 0.5 * (w + h) - l, closer = easing (near, near > 0.0 ? mostCloser : mostFarther);
+    const double skew = easing (h - w, furnished (arena) ? leastSkew : mostSkew), near = 0.5 * (w + h) - l, closer = easing (near, near > 0.0 ? mostCloser : mostFarther);
     const double sideways = closer - 0.5 * skew, upwards = closer + 0.5 * skew, length = (sizeShare * (w + l + h) - sideways - upwards) / 3.0;
     double W = from.width * std::exp2 (length + sideways), L = from.length * std::exp2 (length), H = from.height * std::exp2 (length + upwards);
     // Crescer por igual não muda a foto: traz tudo para a faixa que o modelo aceita.
@@ -601,6 +628,7 @@ namespace detail
     // Um fundo em andamento: tudo que não muda de um pixel para o outro.
     struct Painter
     {
+        const juce::String key;
         const Photo& photo;
         const Fit& fit;
         Params p;
@@ -608,6 +636,16 @@ namespace detail
 
         const Raster* view = nullptr;              // nível da imagem com a resolução certa
         std::array<const Texture*, 3> material {}; // só nas superfícies trocadas
+        const std::vector<Raster>* room = nullptr; // a foto inteira ou, com os soltos à parte, a sala vazia
+        struct Piece                               // um grupo de soltos no lugar novo
+        {
+            int code;
+            float u0, v0, u1, v1, size;            // onde pisa na foto e agora; tamanho
+            float left, right, low, high;          // caixa atual
+        };
+        std::vector<Piece> pieces;
+        const Raster* front = nullptr;             // nível da foto e da máscara para os soltos
+        const Raster* mask = nullptr;
         std::vector<juce::uint8> cover;            // quanto de cada pixel do id é superfície trocada
         bool repaints = false;
 
@@ -615,8 +653,8 @@ namespace detail
         float left = 1, right = 1, up = 1, down = 1, deep = 1;
         float ku = 1, kv = 1, limitV = 0.66f, focal = 1; // focal em pixels do fundo
 
-        Painter (const Photo& ph, const Fit& f, const Params& params, float focalPixels, bool best)
-            : photo (ph), fit (f), p (params), fine (best), focal (focalPixels)
+        Painter (const juce::String& arenaKey, const Photo& ph, const Fit& f, const Params& params, float focalPixels, bool best)
+            : key (arenaKey), photo (ph), fit (f), p (params), fine (best), focal (focalPixels)
         {
             const auto metres = [] (double v) { return static_cast<float> (v); };
             left = metres (fit.eye.x);
@@ -632,7 +670,9 @@ namespace detail
             // Redução da imagem: média geométrica dos dois eixos, para não serrilhar nem borrar demais.
             const float shrink = 0.5f * static_cast<float> (full.w) / focal * std::sqrt (ku * kv);
             const int level = juce::jlimit (0, static_cast<int> (photo.levels.size()) - 1, static_cast<int> (std::floor (std::log2 (juce::jmax (0.01f, shrink)) + 0.35f)));
-            view = &photo.levels[static_cast<std::size_t> (level)];
+            room = &photo.levels;
+            separate();
+            view = &(*room)[static_cast<std::size_t> (level)];
 
             if (! photo.canRepaint())
                 return;
@@ -654,6 +694,64 @@ namespace detail
                     if (changed[s])
                         sum += photo.id.px[i * 4 + s];
                 cover[i] = static_cast<juce::uint8> (juce::jmin (255, sum));
+            }
+        }
+
+        // Na sala da própria foto não há o que separar.
+        void separate()
+        {
+            const bool changed = p.walls != fit.from.walls || p.floor != fit.from.floor || p.ceiling != fit.from.ceiling;
+            const bool moved = std::abs (fit.sideways - 1.0) > 0.001 || std::abs (fit.upwards - 1.0) > 0.001 || std::abs (p.length / fit.from.length - 1.0f) > 0.001f;
+            if (photo.loose.empty() || ! (changed || moved))
+                return;
+            room = &photo.bare;
+            // Do tamanho de verdade: longe fica menor. Numa sala estreita cede um pouco, para caber.
+            const double fits = 1.12 * std::sqrt (fit.sideways * fit.upwards), size = juce::jmin (static_cast<double> (fit.from.length / p.length), fits);
+            const int smaller = juce::jlimit (0, static_cast<int> (photo.levels.size()) - 1, static_cast<int> (std::floor (std::log2 (juce::jmax (0.01, 0.5 * photo.levels.front().w / (focal * size))) + 0.35)));
+            front = &photo.levels[static_cast<std::size_t> (smaller)];
+            mask = &photo.loose[static_cast<std::size_t> (juce::jmin (smaller, static_cast<int> (photo.loose.size()) - 1))];
+            for (const auto& l : looseInfos)
+            {
+                if (juce::String (l.key) != key)
+                    continue;
+                const double depth = juce::jmax (0.2, fit.eye0.y - l.y), u = (l.x - fit.eye0.x) / depth, v = -fit.eye0.z / depth;
+                Piece q { l.group * 20, static_cast<float> (u), static_cast<float> (v), static_cast<float> (u * (l.free && fit.sideways > 1.0 ? std::pow (fit.sideways, 0.35) : fit.sideways)), static_cast<float> (v * fit.upwards), static_cast<float> (size), 0, 0, 0, 0 };
+                // O que a borda da foto cortou continua espelhado, como o resto da sala.
+                const float more = 0.3f;
+                q.left = q.u1 + (l.left - (l.left < -0.99f ? more : 0.0f) - q.u0) * q.size;
+                q.right = q.u1 + (l.right + (l.right > 0.99f ? more : 0.0f) - q.u0) * q.size;
+                q.low = q.v1 + (l.low - (l.low < -0.66f ? more : 0.0f) - q.v0) * q.size;
+                q.high = q.v1 + (l.high - q.v0) * q.size;
+                pieces.push_back (q);
+            }
+        }
+
+        // Os soltos sobre a sala vazia, do fundo para a frente.
+        void addPieces (float u, float v, int* rgb) const
+        {
+            const auto& full = photo.loose.front();
+            for (const auto& q : pieces)
+            {
+                if (u < q.left || u > q.right || v < q.low || v > q.high)
+                    continue;
+                constexpr float edge = 0.998f;
+                const float bottom = -limitV * 1.004f;
+                float pu = q.u0 + (u - q.u1) / q.size, pv = q.v0 + (v - q.v1) / q.size;
+                pu = pu > edge ? 2.0f * edge - pu : (pu < -edge ? -2.0f * edge - pu : pu);
+                pv = pv < bottom ? 2.0f * bottom - pv : pv;
+                const int nx = juce::jlimit (0, full.w - 1, (across (pu, full.w) + 128) >> 8), ny = juce::jlimit (0, full.h - 1, (downTo (pv, full.w, full.h) + 128) >> 8);
+                if (full.px[(static_cast<std::size_t> (ny) * static_cast<std::size_t> (full.w) + static_cast<std::size_t> (nx)) * 4 + 1] != q.code)
+                    continue;
+                int m[4];
+                sample (*mask, across (pu, mask->w), downTo (pv, mask->w, mask->h), m);
+                for (int c = 0; c < 3; ++c)
+                    rgb[c] = juce::jmin (255, (rgb[c] * m[2] + 64) >> 7);
+                if (m[0] < 2)
+                    continue;
+                int seen[4];
+                sample (*front, across (pu, front->w), downTo (pv, front->w, front->h), seen);
+                for (int c = 0; c < 3; ++c)
+                    rgb[c] += ((seen[c] - rgb[c]) * (m[0] + (m[0] >> 7))) >> 8;
             }
         }
 
@@ -772,7 +870,7 @@ namespace detail
             }
             const float cosine = facing / std::sqrt (1.0f + u * u + v * v), grazing = (1.0f - cosine) * (1.0f - cosine);
             const float amount = static_cast<float> (gloss) / 255.0f * (0.16f + 0.84f * grazing * grazing);
-            const auto& mirror = photo.levels[static_cast<std::size_t> (juce::jmin (rough, static_cast<int> (photo.levels.size()) - 1))];
+            const auto& mirror = (*room)[static_cast<std::size_t> (juce::jmin (rough, static_cast<int> (room->size()) - 1))];
             int seen[4];
             ru *= ku;
             rv *= kv;
@@ -784,6 +882,12 @@ namespace detail
 
         // u, v: direção; x, y: pixel do fundo.
         void pixel (float u, float v, int x, int y, int* rgb) const
+        {
+            surface (u, v, x, y, rgb);
+            if (! pieces.empty())
+                addPieces (u, v, rgb);
+        }
+        void surface (float u, float v, int x, int y, int* rgb) const
         {
             float u0 = u * ku, v0 = v * kv;
             intoPhoto (u0, v0);
@@ -830,7 +934,7 @@ inline bool paint (juce::Image& out, const Arena& arena, const Params& p, const 
     if (! photo->isValid())
         return false;
     const auto fit = fitOf (arena, p);
-    const detail::Painter painter (*photo, fit, p, static_cast<float> (camera.focal * pixels), fine);
+    const detail::Painter painter (arena.key, *photo, fit, p, static_cast<float> (camera.focal * pixels), fine);
     juce::Image::BitmapData dst (out, juce::Image::BitmapData::writeOnly);
     for (int y = 0; y < dst.height; ++y)
     {

@@ -646,6 +646,68 @@ void checkCamera()
         }
     }
 
+    // Móveis e instrumentos soltos: na sala da foto nada muda; nas outras, cada um continua inteiro e
+    // com a mesma proporção, igual à foto, no ponto do piso em que estava.
+    for (const auto& arena : sala::allArenas())
+    {
+        const juce::String name (arena.key);
+        const auto photo = sala::photo::load (arena);
+        int groups = 0;
+        for (const auto& l : sala::photo::looseInfos)
+            groups += name == l.key ? 1 : 0;
+        check ((groups > 0) == ! photo->loose.empty(), name + ": camada dos soltos e lista combinam");
+        if (groups == 0)
+            continue;
+        const auto& from = sala::photo::original (arena);
+        for (const auto& size : { std::array<float, 3> { 1.0f, 1.0f, 1.0f }, { 2.2f, 1.0f, 1.0f }, { 0.5f, 1.0f, 1.0f }, { 1.0f, 2.2f, 1.0f }, { 1.0f, 1.0f, 2.0f } })
+        {
+            auto p = from;
+            p.width *= size[0];
+            p.length *= size[1];
+            p.height *= size[2];
+            p = sala::photo::stagedSize (arena, p);
+            const auto fit = sala::photo::fitOf (arena, p);
+            const sala::photo::detail::Painter painter (name, *photo, fit, p, 700.0f, true);
+            if (std::abs (size[0] * size[1] * size[2] - 1.0f) < 0.001f)
+            {
+                check (painter.pieces.empty(), name + ": sala da foto sem remendo");
+                continue;
+            }
+            check (static_cast<int> (painter.pieces.size()) == groups, name + ": todos os soltos voltam");
+            const auto& mask = photo->loose.front();
+            const auto& sharp = photo->levels.front();
+            double difference = 0.0;
+            int count = 0;
+            for (std::size_t i = 0; i < painter.pieces.size(); ++i)
+            {
+                const auto& piece = painter.pieces[i];
+                check (piece.size > 0.5f && piece.size < 1.6f, name + ": tamanho do solto " + juce::String (piece.size, 2));
+                for (int y = 4; y < mask.h - 4; y += 7)
+                    for (int x = 4; x < mask.w - 4; x += 7)
+                    {
+                        const auto at = [&] (int dx, int dy) { return mask.px.data() + (static_cast<std::size_t> (y + dy) * static_cast<std::size_t> (mask.w) + static_cast<std::size_t> (x + dx)) * 4; };
+                        if (at (0, 0)[1] != piece.code || juce::jmin (at (0, 0)[0], at (-3, 0)[0], at (3, 0)[0], juce::jmin (at (0, -3)[0], at (0, 3)[0])) < 250)
+                            continue;
+                        // O mesmo deslocamento na horizontal e na vertical, a partir de onde ele pisa.
+                        const float u = 2.0f * (static_cast<float> (x) + 0.5f) / static_cast<float> (mask.w) - 1.0f, v = (0.5f * static_cast<float> (mask.h) - static_cast<float> (y) - 0.5f) * 2.0f / static_cast<float> (mask.w);
+                        const float nu = piece.u1 + (u - piece.u0) * piece.size, nv = piece.v1 + (v - piece.v0) * piece.size;
+                        bool hidden = std::abs (nu) > 0.97f || std::abs (nv) > 0.64f;
+                        for (std::size_t j = i + 1; j < painter.pieces.size(); ++j)
+                            hidden = hidden || (nu > painter.pieces[j].left && nu < painter.pieces[j].right && nv > painter.pieces[j].low && nv < painter.pieces[j].high);
+                        if (hidden)
+                            continue;
+                        int rgb[4];
+                        painter.pixel (nu, nv, 100, 100, rgb);
+                        const auto* want = sharp.px.data() + (static_cast<std::size_t> (y * sharp.h / mask.h) * static_cast<std::size_t> (sharp.w) + static_cast<std::size_t> (x * sharp.w / mask.w)) * 4;
+                        for (int c = 0; c < 3; ++c)
+                            difference += std::abs (rgb[c] - static_cast<int> (want[c]));
+                        count += 3;
+                    }
+            }
+            check (count > 100 && difference / count < 12.0, name + ": soltos iguais aos da foto (" + juce::String (difference / juce::jmax (1, count), 1) + " em " + juce::String (count) + ")");
+        }
+    }
+
     // Todos os objetos abrem e têm corpo em todos os ângulos.
     std::vector<const char*> keys { "head" };
     for (const auto& source : sala::sprite::sources)
