@@ -23,8 +23,8 @@ inline const std::vector<FactoryPreset>& factoryPresets()
 
         const char* c = "Small rooms";
         add (c, "Empty Room", 8, 12, 4, plaster, wood, plaster, {});
-        add (c, "Living Room", 4.6f, 6.2f, 2.7f, plaster, carpet, plaster, { { "sourcex", 0.54f }, { "sourcey", 0.2f }, { "listenerx", 0.37f }, { "listenery", 0.6f }, { "mix", 28 } });
-        add (c, "Tiled Bathroom", 2.2f, 3.1f, 2.5f, tile, tile, plaster, { { "decay", 40 }, { "sourcex", 0.35f }, { "listenerx", 0.62f }, { "lowcut", 150 }, { "mix", 26 } });
+        add (c, "Living Room", 4.6f, 6.2f, 2.7f, plaster, carpet, plaster, { { "decay", 45 }, { "sourcex", 0.54f }, { "sourcey", 0.2f }, { "listenerx", 0.37f }, { "listenery", 0.6f }, { "mix", 28 } });
+        add (c, "Tiled Bathroom", 2.2f, 3.1f, 2.5f, tile, tile, plaster, { { "decay", 25 }, { "sourcex", 0.35f }, { "listenerx", 0.62f }, { "lowcut", 150 }, { "mix", 26 } });
         add (c, "Garage", 5.8f, 6.4f, 2.6f, concrete, concrete, wood, { { "decay", 55 }, { "sourcex", 0.3f }, { "mix", 26 } });
         add (c, "Hallway", 2, 16, 2.8f, plaster, tile, plaster, { { "sourcey", 0.08f }, { "listenery", 0.85f }, { "diffusion", 45 }, { "mix", 32 } });
 
@@ -36,13 +36,13 @@ inline const std::vector<FactoryPreset>& factoryPresets()
 
         c = "Halls";
         add (c, "Chamber Hall", 14, 22, 9, wood, wood, plaster, { { "decay", 45 }, { "predelay", 8 }, { "sourcey", 0.15f }, { "listenery", 0.6f }, { "mix", 28 } });
-        add (c, "Concert Hall", 24, 45, 17, plaster, wood, plaster, { { "output", 1.5f }, { "decay", 28 }, { "predelay", 18 }, { "sourcey", 0.12f }, { "listenery", 0.45f }, { "diffusion", 85 }, { "mix", 28 } });
+        add (c, "Concert Hall", 24, 45, 17, brick, wood, wood, { { "output", 1.5f }, { "decay", 25 }, { "predelay", 18 }, { "sourcey", 0.12f }, { "listenery", 0.45f }, { "diffusion", 85 }, { "mix", 28 } });
         add (c, "Velvet Theatre", 18, 26, 11, curtain, carpet, plaster, { { "output", -3 }, { "predelay", 12 }, { "sourcey", 0.12f }, { "listenery", 0.55f }, { "decay", 150 }, { "mix", 32 } });
         add (c, "School Gym", 18, 30, 8, brick, wood, concrete, { { "decay", 42 }, { "damping", 40 }, { "diffusion", 50 }, { "sourcey", 0.2f }, { "mix", 26 } });
 
         c = "Churches";
-        add (c, "Village Chapel", 8, 16, 7, plaster, tile, wood, { { "predelay", 6 }, { "sourcey", 0.15f }, { "listenery", 0.6f }, { "decay", 58 }, { "mix", 28 } });
-        add (c, "Stone Cathedral", 28, 60, 20, concrete, tile, concrete, { { "predelay", 28 }, { "decay", 42 }, { "damping", 58 }, { "sourcey", 0.1f }, { "listenery", 0.45f }, { "diffusion", 90 }, { "mix", 26 } });
+        add (c, "Village Chapel", 8, 16, 7, brick, tile, wood, { { "predelay", 6 }, { "sourcey", 0.15f }, { "listenery", 0.6f }, { "decay", 40 }, { "mix", 28 } });
+        add (c, "Stone Cathedral", 28, 60, 20, concrete, tile, plaster, { { "predelay", 28 }, { "decay", 32 }, { "damping", 58 }, { "sourcey", 0.1f }, { "listenery", 0.45f }, { "diffusion", 90 }, { "mix", 26 } });
         add (c, "Crypt", 7, 13, 2.8f, brick, concrete, brick, { { "decay", 60 }, { "damping", 70 }, { "sourcex", 0.3f }, { "highcut", 8000 }, { "mix", 28 } });
 
         c = "Unusual spaces";
@@ -173,6 +173,16 @@ inline int currentArena (const juce::AudioProcessorValueTreeState& state)
 {
     const int saved = findArena (state.state.getProperty (arenaProperty).toString());
     return saved >= 0 ? saved : juce::jmax (0, findArena (arenaKeyFor (state.state.getProperty (presets::nameProperty).toString())));
+}
+
+// O que soa na sala: a escolha salva no projeto ou, sem ela, o que o cenário pede.
+inline const juce::Identifier sourceProperty { "source" };
+inline int chosenSource (const juce::AudioProcessorValueTreeState& state) { return findSource (state.state.getProperty (sourceProperty).toString()); }
+inline int arenaSource (const juce::AudioProcessorValueTreeState& state) { return juce::jmax (0, findSource (allArenas()[static_cast<std::size_t> (currentArena (state))].source)); }
+inline int currentSource (const juce::AudioProcessorValueTreeState& state)
+{
+    const int chosen = chosenSource (state);
+    return chosen >= 0 ? chosen : arenaSource (state);
 }
 
 // Valores com que um preset deixa a sala, sem mexer em nada.

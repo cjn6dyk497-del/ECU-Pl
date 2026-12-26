@@ -367,8 +367,11 @@ public:
         }
     }
 
-    // inL/inR entram; outL/outR recebem a cauda (substituindo).
-    void process (std::int64_t position, const float* inL, const float* inR, float* outL, float* outR, int n)
+    static constexpr int maxPairs = 3;
+
+    // inL/inR entram; cada par de "out" recebe a cauda de um microfone (substituindo): a mesma sala,
+    // com ondas que chegam em outra ordem.
+    void process (std::int64_t position, const float* inL, const float* inR, float (*out)[2][chunkSize], int pairs, int n)
     {
         float bus[chunkSize][numLines];
         for (int i = 0; i < numLines; ++i)
@@ -398,14 +401,17 @@ public:
             for (int i = 0; i < numLines; ++i)
                 x[i] *= lineGain[u (i)];
 
-            float l = 0, r = 0;
-            for (int i = 0; i < numLines; ++i)
+            for (int k = 0; k < pairs; ++k)
             {
-                l += leftSign[i] * x[i];
-                r += rightSign[i] * x[i];
+                float l = 0, r = 0;
+                for (int i = 0; i < numLines; ++i)
+                {
+                    l += leftSign[k][i] * x[i];
+                    r += rightSign[k][i] * x[i];
+                }
+                out[k][0][s] = l;
+                out[k][1][s] = r;
             }
-            outL[s] = l;
-            outR[s] = r;
 
             hadamard (x);
             const float a = 0.25f * inL[s], b = 0.25f * inR[s];
@@ -429,8 +435,13 @@ private:
 
     // Sinais sem parentesco com as linhas da matriz, para a saída não virar uma linha só.
     static constexpr float inputSign[numLines] = { 1, 1, 1, 1, 1, -1, 1, -1, 1, 1, -1, -1, 1, -1, -1, 1 };
-    static constexpr float leftSign[numLines]  = { 1, 1, 1, -1, 1, 1, 1, -1, 1, 1, 1, -1, -1, -1, -1, 1 };
-    static constexpr float rightSign[numLines] = { 1, 1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1, 1, -1, 1 };
+    // Os seis conjuntos também não têm parentesco entre si.
+    static constexpr float leftSign[maxPairs][numLines]  = { { 1, 1, 1, -1, 1, 1, 1, -1, 1, 1, 1, -1, -1, -1, -1, 1 },
+                                                             { 1, -1, 1, 1, 1, -1, 1, 1, 1, -1, 1, 1, -1, 1, -1, -1 },
+                                                             { 1, -1, -1, -1, 1, -1, -1, -1, 1, -1, -1, -1, -1, 1, 1, 1 } };
+    static constexpr float rightSign[maxPairs][numLines] = { { 1, 1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1, 1, -1, 1 },
+                                                             { 1, 1, -1, 1, 1, 1, -1, 1, 1, 1, -1, 1, -1, -1, 1, -1 },
+                                                             { 1, 1, 1, -1, -1, -1, -1, 1, 1, 1, 1, -1, 1, 1, 1, -1 } };
 
     struct Shelf { std::array<float, numLines> b0 {}, b1 {}, a1 {}; };
 

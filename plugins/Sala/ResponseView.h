@@ -32,7 +32,7 @@ public:
     ResponseView()
     {
         setOpaque (true);
-        setTooltip ("What reaches the listener over time: direct sound, reflections coloured by how many times they bounced, tail and delay repeats.");
+        setTooltip ("What reaches microphone 1 over time: direct sound, reflections coloured by how many times they bounced, tail and delay repeats.");
     }
 
     void setSkin (int s)

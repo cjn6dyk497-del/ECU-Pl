@@ -1,6 +1,6 @@
 #pragma once
 
-// Objetos renderizados que a janela põe na sala: a fonte do som e a cabeça que ouve.
+// Objetos renderizados que a janela põe na sala: a fonte do som e os microfones.
 // Cada objeto traz, por ângulo, três camadas de luz branca (ambiente, da esquerda e da direita).
 // Aqui elas são somadas em linear com a luz do lugar e passam pela mesma curva da foto.
 
@@ -9,21 +9,6 @@
 
 namespace sala::sprite
 {
-struct Source // o que pode soar na sala
-{
-    const char* key;
-    const char* name;
-};
-inline constexpr std::array<Source, 7> sources { { { "speaker", "Speaker" }, { "voice", "Voice" }, { "guitar", "Guitar" }, { "amp", "Amp" }, { "drums", "Drums" }, { "piano", "Piano" }, { "cello", "Cello" } } };
-
-inline int findSource (const juce::String& key)
-{
-    for (std::size_t i = 0; i < sources.size(); ++i)
-        if (key == sources[i].key)
-            return static_cast<int> (i);
-    return -1;
-}
-
 inline const SpriteInfo* findInfo (const juce::String& key)
 {
     for (const auto& i : spriteInfos)
@@ -31,6 +16,8 @@ inline const SpriteInfo* findInfo (const juce::String& key)
             return &i;
     return nullptr;
 }
+
+inline bool isRound (const SpriteInfo& i) { return i.frames * i.stepAngle > 359.0f; }
 
 struct Sheet
 {
@@ -223,7 +210,7 @@ public:
     static constexpr double clearPerMetre = 74.0; // px por metro em que já se vê bem
 
     // at: ponto que soa (ou ouve); facing: para onde a frente olha. widest: largura máxima na tela.
-    void place (const ArenaCamera& camera, Vec3 at, Vec3 facing, bool fromBehind, float widest)
+    void place (const ArenaCamera& camera, Vec3 at, Vec3 facing, float widest)
     {
         const Vec3 base { at.x, at.y, 0.0 };
         shown = sheet != nullptr && camera.depth (base) > 0.6;
@@ -231,18 +218,23 @@ public:
             return;
         const auto& i = *sheet->info;
         // Ângulo entre a frente do objeto e a câmera; positivo quando vira para a direita da tela.
-        const double tx = camera.eye.x - at.x, ty = camera.eye.y - at.y, sign = fromBehind ? -1.0 : 1.0;
-        const double along = sign * (facing.x * tx + facing.y * ty), across = facing.x * ty - facing.y * tx;
+        const double tx = camera.eye.x - at.x, ty = camera.eye.y - at.y;
+        const double along = facing.x * tx + facing.y * ty, across = facing.x * ty - facing.y * tx;
         const double degrees = std::atan2 (across, along) * 180.0 / juce::MathConstants<double>::pi;
-        const double wanted = juce::jlimit (0.0, static_cast<double> (i.frames - 1), (degrees - i.firstAngle) / i.stepAngle);
-        if (frame < 0 || std::abs (wanted - frame) > 0.62) // folga: não fica trocando na divisa
+        const double turns = (degrees - i.firstAngle) / i.stepAngle;
+        const bool round = isRound (i); // a volta inteira: do último quadro se passa ao primeiro
+        const double wanted = round ? turns - i.frames * std::floor (turns / i.frames) : juce::jlimit (0.0, static_cast<double> (i.frames - 1), turns);
+        double away = std::abs (wanted - frame);
+        if (round)
+            away = juce::jmin (away, i.frames - away);
+        if (frame < 0 || away > 0.62) // folga: não fica trocando na divisa
         {
             if (frame >= 0 && sized.isValid())
             {
                 previous = sized;
                 sinceTurn = 0.0;
             }
-            frame = juce::roundToInt (wanted);
+            frame = juce::roundToInt (wanted) % i.frames;
             stale = true;
         }
         const double real = camera.pixelsPerMetre (base);

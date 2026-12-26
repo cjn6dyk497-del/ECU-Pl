@@ -25,7 +25,6 @@ const juce::Colour burgundy { 0xff7a1f2b };
 const juce::Colour gold { 0xffd8c38a };
 const juce::Identifier drawerProperty { "drawer" }; // aberta até alguém fechar
 const juce::Identifier planProperty { "plan" };
-const juce::Identifier sourceProperty { "source" }; // chave do objeto; vazio = o do cenário
 const juce::Identifier hintsProperty { "hintsSeen" };
 
 // Lembra, por usuário, que as dicas já foram vistas. O projeto também guarda, em hintsProperty.
@@ -103,6 +102,16 @@ const char* tooltipFor (const juce::String& id)
         { "stereo", "Stereo width of the effect" },
         { "mix", "Balance between the dry sound and the effect" },
         { "output", "Final level" },
+        { "miclevel", "Level of microphone 1" },
+        { "mic2level", "Level of microphone 2" },
+        { "mic3level", "Level of microphone 3" },
+        { "micpan", "Left or right position of microphone 1" },
+        { "mic2pan", "Left or right position of microphone 2" },
+        { "mic3pan", "Left or right position of microphone 3" },
+        { "mic2on", "Turns microphone 2 on" },
+        { "mic3on", "Turns microphone 3 on" },
+        { "micsound", "On: the sound takes the tone of the chosen microphones. Off: no coloration" },
+        { "micalign", "Delays the closer microphones so all of them hear the source at the same moment" },
         { "bypass", "Passes the dry sound through" },
     };
     const auto it = tips.find (id);
@@ -206,7 +215,7 @@ public:
         g.drawRoundedRectangle (swatch, 5.0f, 1.0f);
         const auto words = r.withTrimmedLeft (38.0f).withTrimmedRight (2.0f).withSizeKeepingCentre (r.getWidth() - 40.0f, 34.0f);
         g.setColour (juce::Colours::white.withAlpha (0.78f));
-        g.setFont (smallCaps (10.0f, 0.06f));
+        g.setFont (smallCaps (9.5f, 0.02f));
         g.drawText (upper (getName()), words.withHeight (16.0f), juce::Justification::centredLeft, false);
         juce::Path arrow;
         const float ax = swatch.getRight() - 6.5f, ay = swatch.getBottom() - 6.5f; // no canto da amostra
@@ -227,16 +236,17 @@ void drawObject (juce::Graphics& g, juce::Rectangle<float> r, const juce::Image&
         g.drawImage (image, r, juce::RectanglePlacement::centred);
 }
 
-// O que soa na sala: mostra o objeto em uso e abre a lista.
-class SourceButton final : public juce::Button
+// O que soa na sala, ou um microfone: mostra o objeto em uso e abre a lista.
+class ObjectButton final : public juce::Button
 {
 public:
-    SourceButton() : juce::Button ("Source")
+    ObjectButton (const juce::String& name, const juce::String& tip) : juce::Button (name)
     {
-        setTitle ("Source");
-        setTooltip ("Click to choose what plays in the room (the look only, the sound does not change)");
+        setTitle (name);
+        setTooltip (tip);
     }
     juce::String text;
+    bool dim = false; // microfone desligado
     juce::Image image;
     juce::Colour accent { juce::Colours::white };
 
@@ -249,13 +259,14 @@ public:
         g.drawRoundedRectangle (r, 9.0f, over ? 1.6f : 1.0f);
         const auto picture = juce::Rectangle<float> (36.0f, 40.0f).withCentre ({ r.getX() + 23.0f, r.getCentreY() }).reduced (down ? 1.5f : 0.0f);
         g.setGradientFill (juce::ColourGradient (juce::Colour (0xffb9b4aa), picture.getX(), picture.getY(), juce::Colour (0xff6f6b64), picture.getX(), picture.getBottom(), false));
+        g.setOpacity (dim ? 0.25f : 1.0f);
         g.fillRoundedRectangle (picture, 5.0f);
-        g.setOpacity (1.0f);
+        g.setOpacity (dim ? 0.3f : 1.0f);
         drawObject (g, picture.reduced (2.0f), image);
         const auto words = r.withTrimmedLeft (46.0f).withTrimmedRight (4.0f).withSizeKeepingCentre (r.getWidth() - 50.0f, 34.0f);
         g.setColour (juce::Colours::white.withAlpha (0.78f));
         g.setFont (smallCaps (10.0f, 0.04f));
-        g.drawText ("SOURCE", words.withHeight (16.0f), juce::Justification::centredLeft, false);
+        g.drawText (upper (getName()), words.withHeight (16.0f), juce::Justification::centredLeft, false);
         juce::Path arrow;
         const float ax = r.getRight() - 8.0f, ay = r.getCentreY() + 9.0f;
         arrow.addTriangle (ax - 3.5f, ay - 2.0f, ax + 3.5f, ay - 2.0f, ax, ay + 2.5f);
@@ -267,15 +278,15 @@ public:
     }
 };
 
-// Linha da lista de fontes, com o objeto.
-class SourceItem final : public juce::PopupMenu::CustomComponent
+// Linha da lista de fontes ou de microfones: o objeto, o nome e, nos microfones, como ele é.
+class ObjectItem final : public juce::PopupMenu::CustomComponent
 {
 public:
-    SourceItem (juce::String t, juce::Image i, bool now) : juce::PopupMenu::CustomComponent (true), text (std::move (t)), image (std::move (i)), current (now) {}
+    ObjectItem (juce::String t, juce::Image i, bool now, juce::String more = {}) : juce::PopupMenu::CustomComponent (true), text (std::move (t)), hint (std::move (more)), image (std::move (i)), current (now) {}
 
     void getIdealSize (int& w, int& h) override
     {
-        w = 220;
+        w = hint.isEmpty() ? 220 : 330;
         h = 46;
     }
     void paint (juce::Graphics& g) override
@@ -293,13 +304,21 @@ public:
         drawObject (g, picture.reduced (2.0f), image);
         g.setColour (findColour (juce::PopupMenu::textColourId));
         g.setFont (juce::Font (juce::FontOptions (sans(), 15.0f, current ? juce::Font::bold : juce::Font::plain)));
-        g.drawText (text, r.withTrimmedLeft (68.0f), juce::Justification::centredLeft);
+        auto words = r.withTrimmedLeft (68.0f).withTrimmedRight (26.0f);
+        g.drawText (text, hint.isEmpty() ? words : words.removeFromTop (26.0f).withTrimmedTop (5.0f), juce::Justification::centredLeft);
+        if (hint.isNotEmpty())
+        {
+            g.setFont (juce::Font (juce::FontOptions (sans(), 12.0f, juce::Font::plain)));
+            g.setColour (findColour (juce::PopupMenu::textColourId).withAlpha (0.7f));
+            g.drawFittedText (hint, words.withTrimmedBottom (5.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.85f);
+            g.setColour (findColour (juce::PopupMenu::textColourId));
+        }
         if (current)
             g.fillEllipse (r.getRight() - 20.0f, r.getCentreY() - 4.0f, 8.0f, 8.0f);
     }
 
 private:
-    const juce::String text;
+    const juce::String text, hint;
     const juce::Image image;
     const bool current;
 };
@@ -629,6 +648,7 @@ public:
         room.onSurface = [this] (int surface, juce::Point<int> at) {
             chooseMaterial (surface, room.localAreaToGlobal (juce::Rectangle<int> (at.x, at.y, 1, 1)));
         };
+        room.onMic = [this] (int i, juce::Point<int> at) { chooseMic (i, room.localAreaToGlobal (juce::Rectangle<int> (at.x, at.y, 1, 1))); };
         room.onSource = [this] (juce::Point<int> at) { chooseSource (room.localAreaToGlobal (juce::Rectangle<int> (at.x, at.y, 1, 1))); };
         plan.setVisible (processor.state.state.getProperty (planProperty, true));
         planButton.setToggleState (plan.isVisible(), juce::dontSendNotification);
@@ -669,7 +689,7 @@ public:
             materials[2].setTooltip (hint != nullptr ? hint : "Click to choose what the ceiling is made of");
         }
 
-        refreshSource();
+        refreshObjects();
         const bool open = processor.state.state.getProperty (drawerProperty, true);
         if (open != drawerOpen)
         {
@@ -768,7 +788,7 @@ private:
         void paint (juce::Graphics& g) override { (owner->*painter) (g); }
     };
 
-    enum Tab { roomTab = 0, reverbTab, delayTab, outputTab, numTabs };
+    enum Tab { roomTab = 0, micsTab, reverbTab, delayTab, outputTab, numTabs };
 
     //==============================================================================
     void styleKnob (juce::Component& parent, Knob& k, const juce::String& label)
@@ -834,64 +854,142 @@ private:
         }
         source.onClick = [this] { chooseSource (source.getScreenBounds()); };
         hero.addAndMakeVisible (source);
+        heroMic.onClick = [this] { chooseMic (0, heroMic.getScreenBounds()); };
+        hero.addAndMakeVisible (heroMic);
         setupToggle (hero, heroDelay, "delayon", "Delay");
         ping.setTooltip ("Sends a pulse of light through the room, without sound");
         ping.getProperties().set ("filled", true);
-        ping.getProperties().set ("size", 16.0f);
+        ping.getProperties().set ("size", 15.0f);
         ping.onClick = [this] { room.ping(); };
         hero.addAndMakeVisible (ping);
     }
 
-    // O objeto que soa: o que a pessoa escolheu ou, em Auto, o do cenário.
-    int chosenSource() const { return sala::sprite::findSource (processor.state.state.getProperty (sourceProperty).toString()); }
-    int arenaSource() const { return juce::jmax (0, sala::sprite::findSource (sala::allArenas()[static_cast<std::size_t> (sala::currentArena (processor.state))].source)); }
-
-    void refreshSource()
+    void refreshObjects()
     {
-        const int chosen = chosenSource(), now = chosen >= 0 ? chosen : arenaSource();
-        const auto& item = sala::sprite::sources[static_cast<std::size_t> (now)];
-        room.setSource (item.key);
-        if (now != sourceShown)
+        if (! askedObjects && room.isReady()) // depois do primeiro fundo, uma a uma
         {
-            sourceShown = now;
-            source.text = item.name;
-            source.image = {};
-            source.repaint();
+            askedObjects = true;
+            for (const auto& s : sala::sources)
+                painter->requestObjectThumbnail (s.sprite);
+            for (int m = 0; m < sala::numMicModels; ++m)
+                painter->requestObjectThumbnail (sala::micInfo (m).key);
         }
-        if (! source.image.isValid())
+        const auto show = [this] (ObjectButton& b, const juce::String& text, const char* sprite, bool dim) {
+            const bool same = b.text == text && b.dim == dim;
+            if (same && b.image.isValid())
+                return;
+            b.text = text;
+            b.dim = dim;
+            b.image = painter->objectThumbnail (sprite);
+            if (! same || b.image.isValid())
+                b.repaint();
+        };
+        const auto& item = sala::sources[static_cast<std::size_t> (sala::currentSource (processor.state))];
+        room.setSource (item.sprite);
+        show (source, item.name, item.sprite, false);
+
+        const auto p = processor.params();
+        for (int i = 0; i < sala::maxMics; ++i)
         {
-            source.image = painter->objectThumbnail (item.key);
-            if (source.image.isValid())
-                source.repaint();
-            else if (! askedObjects && room.isReady()) // depois do primeiro fundo, uma a uma
+            const auto& m = sala::micInfo (sala::micModelOf (p, i));
+            const bool on = sala::micOn (p, i);
+            show (micButtons[static_cast<std::size_t> (i)], on ? m.name : "Add microphone", m.key, ! on);
+            for (auto* k : { micKnob (i, "level"), micKnob (i, "pan") })
+                k->slider.setAlpha (on ? 1.0f : 0.4f);
+        }
+        const auto& first = sala::micInfo (p.micModel);
+        const int count = sala::micCount (p);
+        show (heroMic, count > 1 ? juce::String (count) + " mics" : juce::String (first.name), first.key, false);
+    }
+
+    Knob* micKnob (int mic, const char* what)
+    {
+        const juce::String id = "mic" + (mic == 0 ? juce::String() : juce::String (mic + 1)) + what;
+        for (auto& k : knobs)
+            if (k->id == id)
+                return k.get();
+        jassertfalse;
+        return knobs.front().get();
+    }
+
+    void setValue (const juce::String& id, float value)
+    {
+        auto* param = processor.state.getParameter (id);
+        param->beginChangeGesture();
+        param->setValueNotifyingHost (param->convertTo0to1 (value));
+        param->endChangeGesture();
+    }
+
+    // Lista de um microfone: o modelo, tirar, acrescentar outro e o timbre.
+    void chooseMic (int mic, juce::Rectangle<int> screenArea)
+    {
+        const auto p = processor.params();
+        const bool on = sala::micOn (p, mic);
+        const int now = sala::micModelOf (p, mic);
+        int spare = 0; // o próximo que dá para acrescentar
+        for (int i = 1; i < sala::maxMics && spare == 0; ++i)
+            if (! sala::micOn (p, i))
+                spare = i;
+        const juce::String prefix = "mic" + (mic == 0 ? juce::String() : juce::String (mic + 1));
+
+        enum { removeItem = 100, addItem, soundItem, alignItem };
+        juce::PopupMenu menu;
+        menu.setLookAndFeel (&lookAndFeel);
+        menu.addSectionHeader ("Microphone " + juce::String (mic + 1));
+        for (int m = 0; m < sala::numMicModels; ++m)
+        {
+            const auto& info = sala::micInfo (m);
+            menu.addCustomItem (m + 1, std::make_unique<ObjectItem> (info.name, painter->objectThumbnail (info.key), on && m == now, info.hint), nullptr, info.name);
+        }
+        menu.addSeparator();
+        if (on && spare > 0)
+            menu.addItem (addItem, "Add another microphone");
+        if (on && mic > 0)
+            menu.addItem (removeItem, "Remove this microphone");
+        menu.addItem (soundItem, "Mic Sound (tone of the chosen microphones)", true, p.micSound);
+        if (sala::micCount (p) > 1)
+            menu.addItem (alignItem, "Align (all hear the source together)", true, p.micAlign);
+        juce::Component::SafePointer<Content> safe (this);
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (screenArea), [safe, prefix, mic, spare, p] (int result) {
+            if (safe == nullptr || result <= 0)
+                return;
+            if (result == removeItem)
+                safe->setValue (prefix + "on", 0.0f);
+            else if (result == addItem)
+                safe->setValue ("mic" + juce::String (spare + 1) + "on", 1.0f);
+            else if (result == soundItem)
+                safe->setValue ("micsound", p.micSound ? 0.0f : 1.0f);
+            else if (result == alignItem)
+                safe->setValue ("micalign", p.micAlign ? 0.0f : 1.0f);
+            else
             {
-                askedObjects = true;
-                for (const auto& s : sala::sprite::sources)
-                    painter->requestObjectThumbnail (s.key);
+                safe->setValue (prefix + "model", static_cast<float> (result - 1));
+                if (mic > 0)
+                    safe->setValue (prefix + "on", 1.0f);
             }
-        }
+        });
     }
 
     void chooseSource (juce::Rectangle<int> screenArea)
     {
-        const int chosen = chosenSource();
-        const auto& place = sala::sprite::sources[static_cast<std::size_t> (arenaSource())];
+        const int chosen = sala::chosenSource (processor.state);
+        const auto& place = sala::sources[static_cast<std::size_t> (sala::arenaSource (processor.state))];
         juce::PopupMenu menu;
         menu.setLookAndFeel (&lookAndFeel);
         menu.addSectionHeader ("Source");
         const juce::String automatic = "Auto (" + juce::String (place.name) + ")";
-        menu.addCustomItem (100, std::make_unique<SourceItem> (automatic, painter->objectThumbnail (place.key), chosen < 0), nullptr, automatic);
-        for (std::size_t i = 0; i < sala::sprite::sources.size(); ++i)
+        menu.addCustomItem (100, std::make_unique<ObjectItem> (automatic, painter->objectThumbnail (place.sprite), chosen < 0), nullptr, automatic);
+        for (std::size_t i = 0; i < sala::sources.size(); ++i)
         {
-            const auto& item = sala::sprite::sources[i];
-            menu.addCustomItem (static_cast<int> (i) + 1, std::make_unique<SourceItem> (item.name, painter->objectThumbnail (item.key), chosen == static_cast<int> (i)), nullptr, item.name);
+            const auto& item = sala::sources[i];
+            menu.addCustomItem (static_cast<int> (i) + 1, std::make_unique<ObjectItem> (item.name, painter->objectThumbnail (item.sprite), chosen == static_cast<int> (i)), nullptr, item.name);
         }
         juce::Component::SafePointer<Content> safe (this);
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (screenArea), [safe] (int result) {
             if (safe == nullptr || result <= 0)
                 return;
-            const juce::String key = result == 100 ? "" : sala::sprite::sources[static_cast<std::size_t> (result - 1)].key;
-            safe->processor.state.state.setProperty (sourceProperty, key, nullptr);
+            const juce::String key = result == 100 ? "" : sala::sources[static_cast<std::size_t> (result - 1)].key;
+            safe->processor.state.state.setProperty (sala::sourceProperty, key, nullptr);
         });
     }
 
@@ -984,7 +1082,7 @@ private:
     {
         drawer.painter = &Content::paintDrawer;
         drawer.setTitle ("Controls panel");
-        static const char* names[numTabs] { "Room", "Reverb", "Delay", "Output" };
+        static const char* names[numTabs] { "Room", "Mics", "Reverb", "Delay", "Output" };
         for (int i = 0; i < numTabs; ++i)
         {
             auto& b = tabs[static_cast<std::size_t> (i)];
@@ -996,6 +1094,14 @@ private:
         }
         for (auto* id : { "width", "length", "height" })
             addKnob (drawer, knobs, roomTab, id);
+        for (auto* id : { "miclevel", "micpan", "mic2level", "mic2pan", "mic3level", "mic3pan" })
+            addKnob (drawer, knobs, micsTab, id);
+        for (int i = 0; i < sala::maxMics; ++i)
+        {
+            auto& b = micButtons[static_cast<std::size_t> (i)];
+            b.onClick = [this, i, &b] { chooseMic (i, b.getScreenBounds()); };
+            drawer.addAndMakeVisible (b);
+        }
         for (auto* id : { "decay", "damping", "diffusion", "predelay", "early", "late", "motion" })
             addKnob (drawer, knobs, reverbTab, id);
         for (auto* id : { "delaytime", "feedback", "delaytone", "delaylevel", "delaytoroom" })
@@ -1015,6 +1121,10 @@ private:
             drawer.addAndMakeVisible (c->box);
             choices.push_back (std::move (c));
         }
+        setupToggle (drawer, micSound, "micsound", "Mic sound");
+        setupToggle (drawer, micAlign, "micalign", "Align");
+        for (int i = 0; i < 2; ++i)
+            setupToggle (drawer, micOnButtons[static_cast<std::size_t> (i)], i == 0 ? "mic2on" : "mic3on", "On");
         setupToggle (drawer, freeze, "freeze", "Freeze the tail");
         setupToggle (drawer, openAir, "openair", "Open air");
         setupToggle (drawer, delayOn, "delayon", "Delay on");
@@ -1057,7 +1167,7 @@ private:
 
         planButton.getProperties().set ("kind", "chip");
         planButton.setClickingTogglesState (true);
-        planButton.setTooltip ("Map from above, to place speaker and listener precisely");
+        planButton.setTooltip ("Map from above, to place the source and the microphones precisely");
         planButton.onClick = [this] {
             plan.setVisible (planButton.getToggleState());
             processor.state.state.setProperty (planProperty, plan.isVisible(), nullptr);
@@ -1086,6 +1196,10 @@ private:
                 c->setVisible (k->tab == t);
         for (auto& c : choices)
             c->box.setVisible (c->tab == t);
+        for (auto& b : micButtons)
+            b.setVisible (t == micsTab);
+        for (auto* b : { &micSound, &micAlign, &micOnButtons[0], &micOnButtons[1] })
+            b->setVisible (t == micsTab);
         freeze.setVisible (t == reverbTab);
         openAir.setVisible (t == reverbTab);
         delayOn.setVisible (t == delayTab);
@@ -1111,8 +1225,9 @@ private:
         const auto& arena = list[static_cast<std::size_t> (place)];
         const bool arrived = place != arenaIndex;
         const auto shape = [] (const sala::Params& q) {
-            return std::array<float, 11> { q.width, q.length, q.height, q.sourceX, q.sourceY, q.listenerX, q.listenerY,
-                                           static_cast<float> (q.walls), static_cast<float> (q.floor), static_cast<float> (q.ceiling), q.openAir ? 1.0f : 0.0f };
+            return std::array<float, 17> { q.width, q.length, q.height, q.sourceX, q.sourceY, q.listenerX, q.listenerY,
+                                           static_cast<float> (q.walls), static_cast<float> (q.floor), static_cast<float> (q.ceiling), q.openAir ? 1.0f : 0.0f,
+                                           q.more[0].on ? 1.0f : 0.0f, q.more[0].x, q.more[0].y, q.more[1].on ? 1.0f : 0.0f, q.more[1].x, q.more[1].y };
         };
         echoWanted = ! arrived && (echoWanted || shape (p) != lastShape);
         lastShape = shape (p);
@@ -1135,7 +1250,7 @@ private:
             strip.setCurrent (place);
             heroLook.accent = leftArrow.accent = rightArrow.accent = juce::Colour (arena.accent);
             for (auto& m : materials)
-                m.accent = source.accent = juce::Colour (arena.accent);
+                m.accent = source.accent = heroMic.accent = juce::Colour (arena.accent);
             hero.repaint();
             leftArrow.repaint();
             rightArrow.repaint();
@@ -1158,8 +1273,14 @@ private:
             {
                 auto text = k->slider.getTextFromValue (k->slider.getValue());
                 const bool level = k->id == "early" || k->id == "late" || k->id == "delaylevel";
-                if (level && k->slider.getValue() <= -35.95)
+                const bool micLevel = k->id.startsWith ("mic") && k->id.endsWith ("level");
+                if ((level || micLevel) && k->slider.getValue() <= -35.95)
                     text = "Off";
+                if (k->id.startsWith ("mic") && k->id.endsWith ("pan"))
+                {
+                    const int pan = juce::roundToInt (k->slider.getValue());
+                    text = pan == 0 ? juce::String ("C") : juce::String (std::abs (pan)) + (pan < 0 ? " L" : " R");
+                }
                 if (k->id == "delaytime")
                 {
                     const bool synced = scene.p.delaySync != 0;
@@ -1183,6 +1304,8 @@ private:
     {
         for (const auto& s : SalaDef::specs())
         {
+            if (SalaDef::micIds().contains (s.id))
+                continue;
             auto* param = processor.state.getParameter (s.id);
             float wanted = param->getDefaultValue();
             for (const auto& [key, value] : preset.values)
@@ -1196,7 +1319,7 @@ private:
 
     void loadPreset (const FactoryPreset& preset, const juce::String& arenaKey)
     {
-        presets::apply (processor.state, preset);
+        presets::apply (processor.state, preset, SalaDef::micIds());
         processor.state.state.setProperty (sala::arenaProperty, arenaKey, nullptr);
         poll (0.0);
         greeting = 0.75;
@@ -1310,7 +1433,7 @@ private:
             b.setColour (juce::TextButton::textColourOnId, onText);
         };
         const auto on = skinIndex == tweed ? burgundy : p.accent;
-        std::vector<juce::TextButton*> pills { &freeze, &delayOn, &pingPong };
+        std::vector<juce::TextButton*> pills { &freeze, &openAir, &delayOn, &pingPong, &micSound, &micAlign, &micOnButtons[0], &micOnButtons[1] };
         for (auto& b : tabs)
             pills.push_back (&b);
         for (auto* b : pills)
@@ -1378,14 +1501,16 @@ private:
             k.name.setBounds (c.removeFromTop (16));
             k.value.setBounds (c);
         };
-        cell (0, *heroKnobs[0], 92);
-        cell (1, size, 118);
-        cell (2, *heroKnobs[1], 100);
-        source.setBounds (r.removeFromLeft (100).withSizeKeepingCentre (100, 48));
+        cell (0, *heroKnobs[0], 84);
+        cell (1, size, 102);
+        cell (2, *heroKnobs[1], 94);
+        source.setBounds (r.removeFromLeft (98).withSizeKeepingCentre (98, 48));
         r.removeFromLeft (6);
-        ping.setBounds (r.removeFromRight (72).withSizeKeepingCentre (72, 48));
-        r.removeFromRight (6);
-        heroDelay.setBounds (r.removeFromRight (62).withSizeKeepingCentre (62, 36));
+        heroMic.setBounds (r.removeFromLeft (106).withSizeKeepingCentre (106, 48));
+        r.removeFromLeft (6);
+        auto pair = r.removeFromRight (70).withSizeKeepingCentre (70, 52);
+        ping.setBounds (pair.removeFromTop (27)); // em cima: a dica aponta para ele
+        heroDelay.setBounds (pair.withTrimmedTop (3));
         r.removeFromRight (6);
         const int w = (r.getWidth() - 12) / 3;
         for (auto& m : materials)
@@ -1450,6 +1575,27 @@ private:
                 auto row = r.removeFromTop (rowH).withSizeKeepingCentre (r.getWidth(), 30);
                 row.removeFromLeft (128);
                 choice (id).box.setBounds (row);
+            }
+        }
+        else if (tab == micsTab)
+        {
+            auto row = r.removeFromBottom (34);
+            micSound.setBounds (row.removeFromLeft (row.getWidth() / 2 - 5));
+            row.removeFromLeft (10);
+            micAlign.setBounds (row);
+            r.removeFromBottom (6);
+            const int rowH = r.getHeight() / sala::maxMics;
+            for (int i = 0; i < sala::maxMics; ++i)
+            {
+                auto line = r.removeFromTop (rowH);
+                auto left = line.removeFromLeft (line.getWidth() - 2 * 74);
+                line.removeFromLeft (4);
+                auto stack = left.withSizeKeepingCentre (left.getWidth(), i == 0 ? 54 : 86);
+                micButtons[static_cast<std::size_t> (i)].setBounds (stack.removeFromTop (54));
+                if (i > 0)
+                    micOnButtons[static_cast<std::size_t> (i - 1)].setBounds (stack.withTrimmedTop (6).withWidth (64));
+                placeKnob (*micKnob (i, "level"), line.removeFromLeft (72), 56);
+                placeKnob (*micKnob (i, "pan"), line.removeFromLeft (72), 56);
             }
         }
         else if (tab == reverbTab)
@@ -1542,7 +1688,7 @@ private:
         const bool above = speaker.y - 90.0f >= free.getY();
         const auto first = above ? juce::Rectangle<float> (270.0f, 56.0f).withCentre ({ speaker.x, speaker.y - 62.0f }).constrainedWithin (free)
                                  : juce::Rectangle<float> (speaker.x + 60.0f, juce::jmax (speaker.y - 28.0f, 274.0f), 262.0f, 56.0f).constrainedWithin (free);
-        balloon (1, "Move the sound", "Drag the source or the listener", first, speaker.translated (above ? 0.0f : 18.0f, above ? -17.0f : 0.0f));
+        balloon (1, "Move the sound", "Drag the source or a microphone", first, speaker.translated (above ? 0.0f : 18.0f, above ? -17.0f : 0.0f));
         balloon (3, "See it bounce", "Press PING", { bar.getRight() - 178.0f, y, 178.0f, 52.0f }, { button.getCentreX(), button.getY() - 2.0f });
         balloon (2, "Change the room", "Drag W, L, H or click a wall", { bar.getX() + 440.0f, y, 252.0f, 52.0f }, { swatches.getCentreX(), swatches.getY() - 2.0f });
     }
@@ -1682,7 +1828,7 @@ private:
         if (tab == roomTab)
         {
             const double rt = scene.midRt60();
-            const auto s = scene.source(), l = scene.listener();
+            const auto s = scene.source(), l = scene.mic (0);
             const std::pair<const char*, juce::String> facts[] {
                 { scene.p.openAir ? "MAIN ECHO" : "RT60", scene.p.freeze ? juce::String ("Frozen") : scene.p.openAir ? juce::String (scene.mainEcho(), 2) + " s" : juce::String (rt, rt < 9.995 ? 2 : 1) + " s" },
                 { "FIRST REFLECTION", juce::String (scene.firstReflection() * 1000.0, 1) + " ms" },
@@ -1737,8 +1883,9 @@ private:
     SideArrow leftArrow { -1 }, rightArrow { 1 };
     Part hero, header, drawer, hints;
     std::array<MaterialButton, 3> materials { MaterialButton ("Walls"), MaterialButton ("Floor"), MaterialButton ("Ceiling") };
-    SourceButton source;
-    int sourceShown = -1;
+    ObjectButton source { "Source", "Click to choose what plays in the room. Each one sends sound its own way" };
+    ObjectButton heroMic { "Mics", "Click to choose the microphone, or to add another" };
+    std::array<ObjectButton, sala::maxMics> micButtons { { { "Mic 1", "Click to choose the microphone" }, { "Mic 2", "Click to choose the microphone" }, { "Mic 3", "Click to choose the microphone" } } };
     bool askedObjects = false;
     juce::SharedResourcePointer<sala::ArenaPainter> painter;
     sala::ResponseView response;
@@ -1751,7 +1898,8 @@ private:
     std::array<std::unique_ptr<juce::ParameterAttachment>, 3> dimensions;
     bool sizing = false;
     sala::Params sizeBase;
-    Toggle heroDelay, freeze, openAir, delayOn, pingPong, bypass;
+    std::array<Toggle, 2> micOnButtons;
+    Toggle micSound, micAlign, heroDelay, freeze, openAir, delayOn, pingPong, bypass;
     juce::TextButton ping { "Ping" }, planButton { "Plan" }, controlsButton { "Controls" }, helpButton { "?" }, previousPreset, nextPreset;
     std::array<juce::TextButton, numTabs> tabs;
     PresetButton presetButton;
@@ -1764,7 +1912,7 @@ private:
     bool drawerOpen = false;
     double drawerPosition = 0.0, greeting = 0.0, sinceOnset = 1.0, sinceEcho = 1.0;
     bool echoWanted = false;
-    std::array<float, 11> lastShape {};
+    std::array<float, 17> lastShape {};
     unsigned lastOnsets = 0;
     juce::Rectangle<int> meterArea, factsArea;
     float inLevel = 0.0f, outLevel = 0.0f;

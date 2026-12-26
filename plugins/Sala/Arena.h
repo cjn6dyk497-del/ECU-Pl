@@ -47,4 +47,21 @@ struct Arena
     juce::uint32 accent;  // cor de destaque (0xffRRGGBB)
     const char* source;   // o que soa ali se ninguém escolher outra coisa (ver ObjectSprite.h)
 };
+
+struct Source // o que pode soar na sala, na ordem de SourceKind; a chave é salva no projeto
+{
+    const char* key;
+    const char* name;
+    const char* sprite; // desenho (SpriteInfo.h)
+};
+inline constexpr std::array<Source, numSources> sources { { { "speaker", "Speaker", "speaker" }, { "voice", "Voice", "singer" }, { "guitar", "Guitar", "guitar" }, { "amp", "Amp", "amp" },
+                                                            { "drums", "Drums", "drums" }, { "piano", "Piano", "piano" }, { "cello", "Cello", "cello" } } };
+
+inline int findSource (const juce::String& key)
+{
+    for (std::size_t i = 0; i < sources.size(); ++i)
+        if (key == sources[i].key)
+            return static_cast<int> (i);
+    return -1;
+}
 } // namespace sala

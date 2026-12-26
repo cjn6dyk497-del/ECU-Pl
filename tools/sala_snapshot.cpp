@@ -87,9 +87,30 @@ void pose (sala::RoomView& room, double pulse)
 void goTo (SalaProcessor& processor, const sala::Arena& arena)
 {
     if (const auto* preset = sala::findPreset (arena.preset))
-        presets::apply (processor.state, *preset);
+        presets::apply (processor.state, *preset, SalaDef::micIds());
     processor.state.state.setProperty (sala::arenaProperty, arena.key, nullptr);
     wait (80);
+}
+
+// Três microfones diferentes em volta da fonte, com o timbre ligado; ou de volta a um só.
+void threeMics (SalaProcessor& processor, bool on)
+{
+    const auto put = [&] (const char* id, float v) {
+        auto* param = processor.state.getParameter (id);
+        param->setValueNotifyingHost (on ? param->convertTo0to1 (v) : param->getDefaultValue());
+    };
+    put ("mic2on", 1.0f);
+    put ("mic2model", sala::tubeMic);
+    put ("mic2x", 0.57f);
+    put ("mic2y", 0.45f);
+    put ("mic2pan", -25.0f);
+    put ("mic3on", 1.0f);
+    put ("mic3model", sala::ribbonMic);
+    put ("mic3x", 0.76f);
+    put ("mic3y", 0.55f);
+    put ("mic3pan", 40.0f);
+    put ("mic3level", -4.0f);
+    put ("micsound", 1.0f);
 }
 
 // Marca, por usuário, de que as dicas já foram vistas (o mesmo arquivo da janela).
@@ -141,6 +162,16 @@ void snapshots (const juce::File& out, const juce::String& only)
                 hints->setVisible (false);
             pose (*room, 0.62);
             shoot ("cena-" + only + ".png");
+            threeMics (processor, true);
+            processor.state.state.setProperty ("drawer", true, nullptr);
+            if (auto* button = findTitled<juce::TextButton> (*editor, "Mics tab"))
+                button->triggerClick();
+            wait (900);
+            pose (*room, 0.3);
+            wait (60);
+            shoot ("cena-" + only + "-mics.png");
+            threeMics (processor, false);
+            wait (300);
             for (int i = 0; i < 6; ++i)
             {
                 room->tick (0.033, 0.05f);
@@ -207,8 +238,9 @@ void snapshots (const juce::File& out, const juce::String& only)
     goTo (processor, arenas[static_cast<std::size_t> (juce::jmax (0, sala::findArena ("studio")))]);
     processor.state.state.setProperty ("drawer", true, nullptr);
     wait (700);
-    for (const char* tab : { "Room", "Reverb", "Delay", "Output" })
+    for (const char* tab : { "Room", "Reverb", "Delay", "Output", "Mics" })
     {
+        threeMics (processor, tab[0] == 'M');
         skin::storeSkin (processor.state, tab[0] == 'D' ? skin::tweed : (tab[0] == 'O' ? skin::estudio : skin::oficina));
         if (auto* button = findTitled<juce::TextButton> (*editor, juce::String (tab) + " tab"))
             button->triggerClick();
@@ -217,6 +249,24 @@ void snapshots (const juce::File& out, const juce::String& only)
         wait (60); // a janela leva o pulso aos gráficos
         shoot (tab[0] == 'R' && tab[1] == 'o' ? juce::String ("sala-controls.png") : "aba-" + juce::String (tab).toLowerCase() + ".png");
     }
+    // A lista de microfones.
+    if (auto* button = findTitled<juce::Button> (*editor, "Mics"))
+    {
+        button->triggerClick();
+        wait (500);
+        auto& desktop = juce::Desktop::getInstance();
+        check (desktop.getNumComponents() > 0, "a lista de microfones abre");
+        if (desktop.getNumComponents() > 0)
+        {
+            auto* menu = desktop.getComponent (desktop.getNumComponents() - 1);
+            save (menu->createComponentSnapshot (menu->getLocalBounds(), true, 1.0f), out.getChildFile ("menu-mics.png"));
+        }
+        juce::PopupMenu::dismissAllActiveMenus();
+        wait (200);
+    }
+    threeMics (processor, false);
+    if (auto* button = findTitled<juce::TextButton> (*editor, "Room tab"))
+        button->triggerClick();
     processor.state.state.setProperty ("drawer", false, nullptr);
     skin::storeSkin (processor.state, skin::oficina);
     wait (700);
@@ -425,6 +475,22 @@ void checkState()
     check (skin::loadSkin (b.state) == skin::tweed, "layout salvo");
     check (sala::currentArena (b.state) == sala::findArena ("greenhouse"), "cenario salvo");
     check (b.state.state.getProperty (presets::nameProperty).toString() == "Dub Cave", "nome do preset salvo");
+    check (b.params().source == sala::celloSource, "o som usa a fonte do lugar ao abrir o projeto");
+    b.state.state.setProperty (sala::sourceProperty, "amp", nullptr);
+    check (b.params().source == sala::ampSource, "o som acompanha a fonte escolhida");
+    b.state.state.setProperty (sala::sourceProperty, "", nullptr);
+    {
+        // Projeto de antes dos microfones: abre com um só, sem timbre.
+        auto old = a.state.copyState();
+        for (int i = old.getNumChildren(); --i >= 0;)
+            if (old.getChild (i).getProperty ("id").toString().startsWith ("mic"))
+                old.removeChild (i, nullptr);
+        SalaProcessor c;
+        c.state.getParameter ("mic2on")->setValueNotifyingHost (1.0f);
+        c.state.replaceState (old);
+        const auto p = c.params();
+        check (sala::micCount (p) == 1 && p.micModel == sala::discPair && ! p.micSound, "projeto antigo abre com um microfone e sem timbre");
+    }
     for (const auto& s : SalaDef::specs())
         check (std::abs (value (a, s.id) - value (b, s.id)) < 1.0e-3f, juce::String ("valor salvo: ") + s.id);
 
@@ -589,7 +655,7 @@ void checkCamera()
     for (const auto& arena : sala::allArenas())
     {
         check (sala::photo::has (arena), juce::String (arena.key) + ": tem foto");
-        check (sala::sprite::findSource (arena.source) >= 0, juce::String (arena.key) + ": fonte valida");
+        check (sala::findSource (arena.source) >= 0, juce::String (arena.key) + ": fonte valida");
         for (const auto& size : rooms)
         {
             sala::Params p;
@@ -709,9 +775,11 @@ void checkCamera()
     }
 
     // Todos os objetos abrem e têm corpo em todos os ângulos.
-    std::vector<const char*> keys { "head" };
-    for (const auto& source : sala::sprite::sources)
-        keys.push_back (source.key);
+    std::vector<const char*> keys;
+    for (const auto& source : sala::sources)
+        keys.push_back (source.sprite);
+    for (int m = 0; m < sala::numMicModels; ++m)
+        keys.push_back (sala::micInfo (m).key);
     for (const char* key : keys)
     {
         const auto sheet = sala::sprite::load (key);
@@ -731,7 +799,7 @@ void checkCamera()
                 const sala::Vec3 at { 0.5 * p.width, y * p.length, 1.0 };
                 sala::sprite::Prop prop;
                 prop.setSheet (sheet);
-                prop.place (camera, at, { 0, 1, 0 }, false, 640.0f);
+                prop.place (camera, at, { 0, 1, 0 }, 640.0f);
                 float widest = 0.0f;
                 for (const auto& body : sheet->body)
                     widest = juce::jmax (widest, body.getWidth() / sheet->info->perMetre);
@@ -771,7 +839,7 @@ void checkColours()
             const double ratio = warmth (image);
             check (warm ? ratio > 1.2 : ratio < 0.95, juce::String (key) + ": cor certa, vermelho/azul " + juce::String (ratio, 2));
         }
-    for (const char* key : { "head", "voice", "piano", "cello" })
+    for (const char* key : { "singer", "disc", "tube", "piano", "cello" })
     {
         const auto sheet = sala::sprite::load (key);
         sala::sprite::Lighting light;
@@ -939,15 +1007,15 @@ void checkMouse()
     check (room->sourcePoint().getDistanceFrom (target) < 16.0f, "a fonte fica sob o mouse (" + juce::String (room->sourcePoint().getDistanceFrom (target)) + " px)");
 
     const float l0 = value (processor, "listenerx");
-    drag (room->listenerPoint(), room->listenerPoint() + juce::Point<float> (-80.0f, 0.0f));
-    check (value (processor, "listenerx") < l0 - 0.03f, "arrastar o ouvinte muda listenerx");
+    drag (room->micPoint (0), room->micPoint (0) + juce::Point<float> (-80.0f, 0.0f));
+    check (value (processor, "listenerx") < l0 - 0.03f, "arrastar o microfone 1 muda listenerx");
 
-    // Encostados no fundo ou nos cantos, a fonte e o ouvinte continuam na tela e na mão.
+    // Encostados no fundo ou nos cantos, a fonte e o microfone continuam na tela e na mão.
     {
         const auto put = [&] (const char* id, float v) { processor.state.getParameter (id)->setValueNotifyingHost (v); };
         const auto place = processor.state.state.getProperty (sala::arenaProperty).toString();
         const float before[] { value (processor, "sourcex"), value (processor, "sourcey"), value (processor, "listenerx"), value (processor, "listenery") };
-        const auto seen = juce::Rectangle<float> (0.0f, 0.0f, static_cast<float> (room->getWidth()), static_cast<float> (room->getHeight()) - 170.0f).reduced (40.0f);
+        const auto seen = juce::Rectangle<float> (0.0f, 0.0f, static_cast<float> (room->getWidth()), static_cast<float> (room->getHeight()) - 170.0f).reduced (30.0f);
         for (const char* key : { "studio", "booth", "cathedral", "bathroom" })
         {
             goTo (processor, sala::allArenas()[static_cast<std::size_t> (sala::findArena (key))]);
@@ -959,10 +1027,10 @@ void checkMouse()
                 put ("listenerx", 1.0f - x);
                 put ("listenery", 1.0f);
                 wait (120);
-                check (seen.contains (room->badgePoint()) && seen.contains (room->listenerBadge()), juce::String (key) + ": objetos na tela mesmo no fundo da sala, " + room->badgePoint().toString() + " e " + room->listenerBadge().toString());
+                check (seen.contains (room->badgePoint()) && seen.contains (room->micBadge (0)), juce::String (key) + ": objetos na tela mesmo no fundo da sala, " + room->badgePoint().toString() + " e " + room->micBadge (0).toString());
             }
-            drag (room->listenerBadge(), room->listenerBadge() + juce::Point<float> (0.0f, -60.0f));
-            check (value (processor, "listenery") < 0.97f, juce::String (key) + ": ouvinte sai do fundo arrastado");
+            drag (room->micBadge (0), room->micBadge (0) + juce::Point<float> (0.0f, -60.0f));
+            check (value (processor, "listenery") < 0.97f, juce::String (key) + ": o microfone sai do fundo arrastado");
         }
         presets::apply (processor.state, sala::factoryPresets().front());
         processor.state.state.setProperty (sala::arenaProperty, place, nullptr);
@@ -999,6 +1067,48 @@ void checkMouse()
         processor.state.state.setProperty (sala::arenaProperty, place, nullptr);
         waitFor (*room);
         wait (400);
+    }
+
+    // Os microfones 2 e 3: aparecem ao ligar, dá para arrastar, trocar de modelo e desligar; trocar de lugar não mexe neles.
+    {
+        const auto put = [&] (const char* id, float v) {
+            auto* param = processor.state.getParameter (id);
+            param->setValueNotifyingHost (param->convertTo0to1 (v));
+        };
+        check (room->micPoint (1).x < 1.0f, "microfone 2 comeca desligado");
+        put ("mic2on", 1.0f);
+        put ("mic3on", 1.0f);
+        put ("mic3x", 0.75f);
+        put ("mic3y", 0.6f);
+        waitFor (*room);
+        wait (200);
+        const float x = value (processor, "mic2x"), mine = value (processor, "listenerx");
+        drag (room->micBadge (1), room->micBadge (1) + juce::Point<float> (-90.0f, 0.0f));
+        check (value (processor, "mic2x") < x - 0.03f && std::abs (value (processor, "listenerx") - mine) < 1.0e-4f, "arrastar o microfone 2 muda so ele");
+        const auto original = room->onMic;
+        int asked = -1;
+        room->onMic = [&] (int i, juce::Point<int>) { asked = i; };
+        const auto at = room->micBadge (2);
+        room->mouseDown (mouseAt (*room, at, at, false));
+        room->mouseUp (mouseAt (*room, at, at, false));
+        check (asked == 2, "clicar no microfone 3 pede a lista dele");
+        room->onMic = original;
+        for (int m = 0; m < sala::numMicModels; ++m)
+        {
+            put ("mic2model", static_cast<float> (m));
+            waitFor (*room);
+            check (room->isSourceReady() && room->micPoint (1).x > 1.0f, juce::String (sala::micInfo (m).name) + ": microfone na sala");
+        }
+        const auto place = static_cast<std::size_t> (sala::currentArena (processor.state));
+        goTo (processor, sala::allArenas()[static_cast<std::size_t> (sala::findArena ("chapel"))]);
+        waitFor (*room);
+        check (value (processor, "mic2on") > 0.5f && value (processor, "mic2x") < x - 0.03f, "trocar de lugar nao mexe nos microfones");
+        goTo (processor, sala::allArenas()[place]);
+        put ("mic2on", 0.0f);
+        put ("mic3on", 0.0f);
+        waitFor (*room);
+        wait (200);
+        check (room->micPoint (1).x < 1.0f, "microfone 2 some ao desligar");
     }
 
     // Alças de medida, sempre à vista.
@@ -1109,8 +1219,13 @@ int main (int argc, char** argv)
     const auto out = juce::File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : ".");
     out.createDirectory();
     const bool seen = hintsSeen (true, false);
-    snapshots (out, argc > 2 ? argv[2] : "");
-    if (argc <= 2)
+    // Sem mais nada, faz tudo. "-imagens", "-contas" e "-janela" fazem só uma parte, para rodar em paralelo
+    // (cada uma com o seu HOME); o nome de um cenário desenha só ele.
+    const juce::String part (argc > 2 ? argv[2] : "");
+    const bool all = part.isEmpty();
+    if (all || part == "-imagens" || ! part.startsWith ("-"))
+        snapshots (out, part.startsWith ("-") ? juce::String() : part);
+    if (all || part == "-contas")
     {
         checkPresets();
         checkBypass();
@@ -1119,6 +1234,9 @@ int main (int argc, char** argv)
         checkArenas();
         checkCamera();
         checkColours();
+    }
+    if (all || part == "-janela")
+    {
         checkBlacks();
         checkDrafts();
         checkHints();

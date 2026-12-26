@@ -9,6 +9,8 @@ struct SalaDef
     static constexpr const char* materials = "Concrete|Brick|Wood|Glass|Tile|Plaster|Carpet|Curtain|Foam";
     static constexpr const char* syncs = "Free|1/2|1/4|1/4 dot|1/8|1/8 dot|1/8 triplet|1/16";
 
+    static constexpr const char* micModels = "Disc Pair|Cardioid Pair|Studio Condenser|Vintage Tube|Stage Dynamic|Broadcast Dynamic|Ribbon|Omni";
+
     static const std::vector<ParamSpec>& specs()
     {
         static const std::vector<ParamSpec> list {
@@ -21,9 +23,9 @@ struct SalaDef
             { "ceiling", "Ceiling Material", "Ceiling", 0, sala::numMaterials - 1, 1, sala::plaster, 0, "", false, materials },
             { "sourcex", "Source X", "Source X", 0.0f, 1.0f, 0.001f, 0.5f, 3, "" },
             { "sourcey", "Source Y", "Source Y", 0.0f, 1.0f, 0.001f, 0.25f, 3, "" },
-            // Um pouco para o lado: na cena, o ouvinte não tapa a caixa.
-            { "listenerx", "Listener X", "Listener X", 0.0f, 1.0f, 0.001f, 0.42f, 3, "" },
-            { "listenery", "Listener Y", "Listener Y", 0.0f, 1.0f, 0.001f, 0.7f, 3, "" },
+            // Um pouco para o lado: na cena, o microfone 1 não tapa a fonte.
+            { "listenerx", "Mic 1 X", "Mic 1 X", 0.0f, 1.0f, 0.001f, 0.42f, 3, "" },
+            { "listenery", "Mic 1 Y", "Mic 1 Y", 0.0f, 1.0f, 0.001f, 0.7f, 3, "" },
             { "decay", "Decay", "Decay", 25.0f, 400.0f, 1.0f, 100.0f, 0, " %", true },
             { "damping", "Damping", "Damping", 0.0f, 100.0f, 1.0f, 50.0f, 0, " %" },
             { "diffusion", "Diffusion", "Diffusion", 0.0f, 100.0f, 1.0f, 70.0f, 0, " %" },
@@ -46,11 +48,29 @@ struct SalaDef
             { "mix", "Mix", "Mix", 0.0f, 100.0f, 1.0f, 30.0f, 0, " %" },
             { "output", "Output", "Output", -24.0f, 12.0f, 0.1f, 0.0f, 1, " dB" },
             { "openair", "Open Air", "Open air", 0, 1, 1, 0, 0, "", false, "Off|On", 2 },
+            // Microfones. A posição do 1 é listenerx/listenery, e ele está sempre ligado.
+            { "micmodel", "Mic 1 Model", "Model", 0, sala::numMicModels - 1, 1, sala::discPair, 0, "", false, micModels, 3 },
+            { "miclevel", "Mic 1 Level", "Level", -36.0f, 12.0f, 0.1f, 0.0f, 1, " dB", false, nullptr, 3 },
+            { "micpan", "Mic 1 Pan", "Pan", -100.0f, 100.0f, 1.0f, 0.0f, 0, "", false, nullptr, 3 },
+            { "mic2on", "Mic 2 On", "On", 0, 1, 1, 0, 0, "", false, "Off|On", 3 },
+            { "mic2model", "Mic 2 Model", "Model", 0, sala::numMicModels - 1, 1, sala::condenserMic, 0, "", false, micModels, 3 },
+            { "mic2x", "Mic 2 X", "Mic 2 X", 0.0f, 1.0f, 0.001f, 0.5f, 3, "", false, nullptr, 3 },
+            { "mic2y", "Mic 2 Y", "Mic 2 Y", 0.0f, 1.0f, 0.001f, 0.35f, 3, "", false, nullptr, 3 },
+            { "mic2level", "Mic 2 Level", "Level", -36.0f, 12.0f, 0.1f, 0.0f, 1, " dB", false, nullptr, 3 },
+            { "mic2pan", "Mic 2 Pan", "Pan", -100.0f, 100.0f, 1.0f, 0.0f, 0, "", false, nullptr, 3 },
+            { "mic3on", "Mic 3 On", "On", 0, 1, 1, 0, 0, "", false, "Off|On", 3 },
+            { "mic3model", "Mic 3 Model", "Model", 0, sala::numMicModels - 1, 1, sala::omniMic, 0, "", false, micModels, 3 },
+            { "mic3x", "Mic 3 X", "Mic 3 X", 0.0f, 1.0f, 0.001f, 0.3f, 3, "", false, nullptr, 3 },
+            { "mic3y", "Mic 3 Y", "Mic 3 Y", 0.0f, 1.0f, 0.001f, 0.9f, 3, "", false, nullptr, 3 },
+            { "mic3level", "Mic 3 Level", "Level", -36.0f, 12.0f, 0.1f, 0.0f, 1, " dB", false, nullptr, 3 },
+            { "mic3pan", "Mic 3 Pan", "Pan", -100.0f, 100.0f, 1.0f, 0.0f, 0, "", false, nullptr, 3 },
+            { "micalign", "Mic Align", "Align", 0, 1, 1, 0, 0, "", false, "Off|On", 3 },
+            { "micsound", "Mic Sound", "Mic sound", 0, 1, 1, 0, 0, "", false, "Off|On", 3 },
         };
         return list;
     }
 
-    static constexpr std::size_t numParams = 32;
+    static constexpr std::size_t numParams = 49;
 
     template <typename Values>
     static sala::Params toParams (const Values& v, double bpm)
@@ -93,8 +113,35 @@ struct SalaDef
         p.mix = next();
         p.output = next();
         p.openAir = flag();
+        p.micModel = index();
+        p.micLevel = next();
+        p.micPan = next();
+        for (auto& m : p.more)
+        {
+            m.on = flag();
+            m.model = index();
+            m.x = next();
+            m.y = next();
+            m.level = next();
+            m.pan = next();
+        }
+        p.micAlign = flag();
+        p.micSound = flag();
         p.bpm = bpm;
         return p;
+    }
+
+    // Os microfones são do músico, como a fonte: trocar de lugar ou de preset não mexe neles.
+    static const juce::StringArray& micIds()
+    {
+        static const juce::StringArray ids = [] {
+            juce::StringArray list;
+            for (const auto& s : specs())
+                if (juce::String (s.id).startsWith ("mic"))
+                    list.add (s.id);
+            return list;
+        }();
+        return ids;
     }
 
     // Tempo do delay já com a sincronia, em segundos.

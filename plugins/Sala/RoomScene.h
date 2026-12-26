@@ -16,6 +16,7 @@ struct RoomScene
 {
     Params p;      // as medidas desenhadas; na planta e nos gráficos, as próprias
     Params actual; // as que soam
+    int focus = 0; // de que microfone são as reflexões
     std::vector<Reflection> reflections, shown;
     std::array<double, numBands> rt60 {};
 
@@ -27,7 +28,9 @@ struct RoomScene
     {
         p = drawn;
         actual = real;
-        reflections = computeReflections (p, 3);
+        if (! micOn (p, focus))
+            focus = 0;
+        reflections = computeReflections (p, 3, focus);
         rt60 = computeRt60 (actual);
 
         // Na sala só entram as mais fortes de cada ordem, para as linhas não taparem o lugar.
@@ -66,13 +69,14 @@ struct RoomScene
         const auto q = sourcePosition (p);
         return { q.x, q.y, q.z };
     }
-    Vec3 listener() const
+    Vec3 mic (int i) const
     {
-        const auto q = listenerPosition (p);
+        const auto q = micPosition (p, i);
         return { q.x, q.y, q.z };
     }
+    Vec3 ear() const { return mic (focus); }
     static Vec3 positionOf (const Reflection& r) { return { r.x, r.y, r.z }; }
-    double pathLength (const Reflection& r) const { return (positionOf (r) - listener()).length(); }
+    double pathLength (const Reflection& r) const { return (positionOf (r) - ear()).length(); }
 
     // Força da frente de onda depois das batidas, sem a perda por distância: 1 = parede perfeita.
     double strength (const Reflection& r) const
@@ -99,10 +103,10 @@ struct RoomScene
     }
     Vec3 foldIntoRoom (Vec3 w) const { return { fold (w.x, p.width), fold (w.y, p.length), fold (w.z, p.height) }; }
 
-    // Caminho da reflexão: a reta da fonte-imagem até o ouvinte, dobrada para dentro da sala.
+    // Caminho da reflexão: a reta da fonte-imagem até o microfone, dobrada para dentro da sala.
     std::vector<Vec3> rayPoints (const Reflection& r, double fraction = 1.0) const
     {
-        const auto a = positionOf (r), b = listener();
+        const auto a = positionOf (r), b = ear();
         std::vector<double> cuts { 0.0, fraction };
         const auto addCuts = [&] (double from, double to, double size) {
             if (std::abs (to - from) < 1.0e-9)
@@ -170,7 +174,7 @@ public:
     {
         for (auto& pulse : pulses)
         {
-            // Cada chegada ao ouvinte acende a cabeça e, aos poucos, a cauda.
+            // Cada chegada ao microfone o acende e, aos poucos, acende a cauda.
             const double before = radiusOf (scene, pulse);
             pulse.age += seconds;
             const double after = radiusOf (scene, pulse);
@@ -226,7 +230,7 @@ public:
         return q.level * static_cast<float> (juce::jlimit (0.0, 1.0, 1.35 * std::exp (-1.6 * t) * (1.0 - t * t * t)));
     }
 
-    // Tempo real (segundos desde o som direto no ouvinte) de cada pulso, com a força restante.
+    // Tempo real (segundos desde o som direto no microfone) de cada pulso, com a força restante.
     std::vector<std::pair<double, float>> playheads (const RoomScene& scene) const
     {
         std::vector<std::pair<double, float>> out;
@@ -240,7 +244,7 @@ public:
     }
 
     std::vector<Pulse> pulses;
-    float tail = 0.0f, hit = 0.0f, arrival = 0.0f; // luz da cauda, do ataque e da chegada ao ouvinte
+    float tail = 0.0f, hit = 0.0f, arrival = 0.0f; // luz da cauda, do ataque e da chegada ao microfone
 
 private:
     float pingTail = 0.0f;
@@ -284,36 +288,41 @@ void arcsInside (double cu, double cv, double r, double lenU, double lenV, Emit&
     }
 }
 
-// Os sete parâmetros de geometria, com gestos para o DAW gravar automação.
+// Os parâmetros de geometria, com gestos para o DAW gravar automação.
 class GeometryParams
 {
 public:
-    enum Id { width = 0, length, height, sourceX, sourceY, listenerX, listenerY, numIds };
+    enum Id { width = 0, length, height, sourceX, sourceY, micX, micY, mic2X, mic2Y, mic3X, mic3Y, numIds };
 
     explicit GeometryParams (juce::AudioProcessorValueTreeState& state)
     {
-        static const char* ids[numIds] { "width", "length", "height", "sourcex", "sourcey", "listenerx", "listenery" };
+        static const char* ids[numIds] { "width", "length", "height", "sourcex", "sourcey", "listenerx", "listenery", "mic2x", "mic2y", "mic3x", "mic3y" };
         for (std::size_t i = 0; i < attachments.size(); ++i)
+        {
+            const auto* param = state.getParameter (ids[i]);
+            home[i] = param->convertFrom0to1 (param->getDefaultValue());
             attachments[i] = std::make_unique<juce::ParameterAttachment> (*state.getParameter (ids[i]), [] (float) {});
+        }
     }
 
     void begin (int id) { at (id).beginGesture(); }
     void set (int id, double v) { at (id).setValueAsPartOfGesture (static_cast<float> (v)); }
     void end (int id) { at (id).endGesture(); }
-    void once (int id, double v) { at (id).setValueAsCompleteGesture (static_cast<float> (v)); }
+    void restore (int id) { at (id).setValueAsCompleteGesture (home[static_cast<std::size_t> (id)]); }
 
     static double top (int id) { return id == width ? 40.0 : (id == length ? 60.0 : 20.0); }
     static double dimension (const Params& p, int id) { return id == width ? p.width : (id == length ? p.length : p.height); }
 
-    // Posição em metros; o motor também não deixa chegar a menos de 20 cm da parede.
-    void place (bool source, const Params& p, double x, double y)
+    // Posição em metros, do par que começa em "first" (sourceX, micX, mic2X ou mic3X); o motor também não deixa chegar a menos de 20 cm da parede.
+    void place (int first, const Params& p, double x, double y)
     {
-        set (source ? sourceX : listenerX, juce::jlimit (0.2, p.width - 0.2, x) / p.width);
-        set (source ? sourceY : listenerY, juce::jlimit (0.2, p.length - 0.2, y) / p.length);
+        set (first, juce::jlimit (0.2, p.width - 0.2, x) / p.width);
+        set (first + 1, juce::jlimit (0.2, p.length - 0.2, y) / p.length);
     }
 
 private:
     juce::ParameterAttachment& at (int id) { return *attachments[static_cast<std::size_t> (id)]; }
     std::array<std::unique_ptr<juce::ParameterAttachment>, numIds> attachments;
+    std::array<float, numIds> home {};
 };
 } // namespace sala

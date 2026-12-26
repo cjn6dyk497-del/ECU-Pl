@@ -8,9 +8,9 @@
 #include "../../common/plugin/MonoOutput.h"
 #include "../../common/plugin/Presets.h"
 #include "RoomEngine.h"
-#include "SalaDef.h"
+#include "SalaPresets.h"
 
-class SalaProcessor final : public juce::AudioProcessor
+class SalaProcessor final : public juce::AudioProcessor, private juce::ValueTree::Listener
 {
 public:
     SalaProcessor()
@@ -23,7 +23,10 @@ public:
         for (std::size_t i = 0; i < SalaDef::numParams; ++i)
             raw[i] = state.getRawParameterValue (SalaDef::specs()[i].id);
         bypass = state.getRawParameterValue ("bypass");
+        source.store (sala::currentSource (state));
+        state.state.addListener (this);
     }
+    ~SalaProcessor() override { state.state.removeListener (this); }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override
     {
@@ -88,7 +91,9 @@ public:
         std::array<float, SalaDef::numParams> values {};
         for (std::size_t i = 0; i < values.size(); ++i)
             values[i] = raw[i]->load();
-        return SalaDef::toParams (values, hostBpm.load());
+        auto p = SalaDef::toParams (values, hostBpm.load());
+        p.source = source.load();
+        return p;
     }
 
     const sala::Telemetry& telemetry() const { return engine.telemetry(); }
@@ -146,6 +151,14 @@ public:
     juce::AudioProcessorValueTreeState state;
 
 private:
+    // Quem soa não é parâmetro: é uma propriedade do projeto, e o som lê daqui.
+    void valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& what) override
+    {
+        if (tree == state.state && (what == sala::sourceProperty || what == sala::arenaProperty || what == presets::nameProperty))
+            source.store (sala::currentSource (state));
+    }
+    void valueTreeRedirected (juce::ValueTree&) override { source.store (sala::currentSource (state)); }
+
     void processStereo (juce::AudioBuffer<float>& buffer)
     {
         engine.setParams (params());
@@ -170,6 +183,7 @@ private:
     std::atomic<float>* bypass = nullptr;
     std::atomic<float> inputPeak { 0.0f }, outputPeak { 0.0f };
     std::atomic<double> hostBpm { 120.0 };
+    std::atomic<int> source { 0 };
     sala::RoomEngine engine;
     dsp::BypassMixer bypassMixer;
     MonoOutput monoOutput;

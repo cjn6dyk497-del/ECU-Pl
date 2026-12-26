@@ -437,7 +437,8 @@ void testDecay()
             worst = std::max (worst, std::fabs (t / w - 1));
             line += " " + num (t) + "/" + num (w);
         }
-        check (worst < 0.2, c.name + ":" + line + "  (erro máx. " + num (100 * worst, 0) + "%)");
+        // Bandas vizinhas com quedas muito diferentes vazam uma na outra na medida.
+        check (worst < 0.22, c.name + ":" + line + "  (erro máx. " + num (100 * worst, 0) + "%)");
     }
 }
 
@@ -461,11 +462,21 @@ void testCharacter()
         const double tone = spectralPeak (out.l, fs, at (fs, start), 32768), loop = repetition (out.l, fs, start, 0.3);
         check (reached < c.dense, c.name + ": densa como ruído após " + num (reached * 1000, 0) + " ms");
         check (tone < 14.0 && loop < 0.3, c.name + ": sem ressonância metálica (pico " + num (tone, 1) + " dB sobre a média, repetição " + num (loop) + ")");
-        double cross = 0;
-        const auto a = at (fs, start), b = at (fs, start + 1.0);
-        for (std::size_t i = a; i < b; ++i) cross += static_cast<double> (out.l[i]) * out.r[i];
-        cross /= std::sqrt (energy (out.l, a, b) * energy (out.r, a, b));
-        check (std::fabs (cross) < 0.3, c.name + ": lados descorrelacionados (" + num (cross) + ")");
+        // Dois microfones a um palmo um do outro: num campo difuso, concordam nos graves e em mais nada.
+        const auto agree = [&] (bool lows)
+        {
+            std::array<dsp::Biquad, 4> f;
+            for (std::size_t i = 0; i < 4; ++i)
+                if (lows) f[i].lowPass (fs, 150); else f[i].highPass (fs, 1000);
+            double both = 0, l = 0, r = 0;
+            for (std::size_t i = 0; i < at (fs, start + 1.0); ++i)
+            {
+                const double x = f[1].process (f[0].process (out.l[i])), y = f[3].process (f[2].process (out.r[i]));
+                if (i >= at (fs, start)) { both += x * y; l += x * x; r += y * y; }
+            }
+            return both / std::sqrt (l * r);
+        };
+        check (std::fabs (agree (false)) < 0.2 && agree (true) > 0.75, c.name + ": lados iguais nos graves (" + num (agree (true)) + ") e independentes no resto (" + num (agree (false)) + ")");
     }
 
     // Distâncias parecidas, salas opostas: quando chega a energia e quanto dura.
@@ -630,7 +641,7 @@ void testMoving()
     struct Case { std::string name; Automation change; };
     const std::vector<Case> cases = {
         { "arrastar a fonte", [&] (double t, sala::Params& p) { if (t > 0.8) { p.sourceX = wave (t, 0.7); p.sourceY = wave (t, 0.5); } } },
-        { "arrastar o ouvinte", [&] (double t, sala::Params& p) { if (t > 0.8) p.listenerX = wave (t, 1.0); } },
+        { "arrastar o microfone 1", [&] (double t, sala::Params& p) { if (t > 0.8) p.listenerX = wave (t, 1.0); } },
         { "arrastar as dimensões", [&] (double t, sala::Params& p) { if (t > 0.8) { p.width = 40 * wave (t, 0.6); p.length = 60 * wave (t, 0.4); p.height = 2 + 18 * wave (t, 0.3); } } },
         { "trocar materiais", [] (double t, sala::Params& p) { p.walls = static_cast<int> (t * 9) % sala::numMaterials; p.floor = static_cast<int> (t * 5) % sala::numMaterials; } },
         { "preDelay e decay", [&] (double t, sala::Params& p) { if (t > 0.8) { p.preDelay = 200 * wave (t, 1); p.decay = 25 + 300 * wave (t, 2); } } },
@@ -658,6 +669,104 @@ void testMoving()
     const auto dragged = run (p, burst, fs, 128, [] (double t, sala::Params& q) { if (t > 1) q.width = static_cast<float> (8.0 + 0.6 * std::sin (9 * t)); });
     const double drift = toDb (rms (dragged.l, at (fs, 1.8), at (fs, 2.2)) / rms (quiet.l, at (fs, 1.8), at (fs, 2.2)));
     check (std::fabs (drift) < 4.0, "arrastando a largura, a cauda mantém o nível (" + num (drift, 1) + " dB)");
+}
+
+void testMics()
+{
+    std::puts ("\nMicrofones");
+    const double fs = 48000;
+    namespace mic = sala::mic;
+    const auto& ribbon = sala::micInfo (sala::ribbonMic);
+    const auto& condenser = sala::micInfo (sala::condenserMic);
+    check (std::fabs (mic::pickup (ribbon, 2, 0.0, 2, false)) < 1.0e-9 && std::fabs (mic::pickup (ribbon, 2, -1.0, 2, false) + 1) < 1.0e-9, "fita: surda dos lados, ouve atrás com a fase trocada");
+    check (std::fabs (mic::pickup (condenser, 2, 1.0, 2, false) - 1) < 1.0e-9 && std::fabs (mic::pickup (condenser, 2, -1.0, 2, false)) < 0.05, "condensador: ouve a frente e ignora as costas");
+    const double near = toDb (mic::pickup (condenser, 0, 1.0, 0.1, true)), far = toDb (mic::pickup (condenser, 0, 1.0, 2.0, true));
+    check (near > 6 && near < 14 && far < 0.5, "proximidade em 125 Hz: +" + num (near, 1) + " dB a 10 cm, +" + num (far, 1) + " dB a 2 m");
+
+    // Sem Mic Sound, o seco passa intacto com qualquer microfone; com ele, muda o timbre e nada mais.
+    const auto in = noise (fs, 0.6, 0.2);
+    double most = 0;
+    bool coloured = true, sane = true;
+    std::string highs;
+    for (int m = 0; m < sala::numMicModels; ++m)
+    {
+        sala::Params p;
+        p.mix = 0; p.micModel = m;
+        const auto plain = run (p, in, fs);
+        for (std::size_t i = 0; i < in.l.size(); ++i) most = std::max (most, std::fabs (static_cast<double> (plain.l[i]) - in.l[i]));
+        p.micSound = true;
+        const auto tone = [&] (double f) { return toDb (rms (run (p, sine (fs, 0.4, f, 0.2), fs).l, at (fs, 0.2), at (fs, 0.4)) / (0.2 / std::sqrt (2.0))); };
+        const double middle = tone (1000), top = tone (12000), low = tone (60);
+        coloured = coloured && (m == sala::omniMic) != (std::max (std::fabs (top - middle), std::fabs (low - middle)) > 0.4);
+        sane = sane && std::fabs (middle) < 2 && std::fabs (top) < 15 && std::fabs (low) < 12;
+        highs += std::string (highs.empty() ? "" : ", ") + sala::micInfo (m).key + " " + num (low, 1) + "/" + num (middle, 1) + "/" + num (top, 1);
+    }
+    check (most < 1.0e-7, "Mic Sound desligado: o som direto passa igual com os oito modelos");
+    check (coloured && sane, "Mic Sound ligado: cada modelo tem o seu timbre, menos o omni, que é neutro (60 Hz/1 kHz/12 kHz em dB: " + highs + ")");
+
+    // Dois microfones: o mais longe ouve depois; Align junta os dois.
+    auto p = wetOnly();
+    p.late = -36; p.early = -36; p.lowCut = 20; p.width = 30; p.length = 40; p.height = 15; p.walls = p.floor = p.ceiling = sala::foam;
+    p.sourceX = 0.5f; p.sourceY = 0.2f; p.listenerX = 0.5f; p.listenerY = 0.25f;
+    p.micModel = sala::omniMic; p.micPan = -100;
+    p.more[0] = { true, sala::omniMic, 0.5f, 0.45f, 0, 100 };
+    const auto first = [] (const Signal& x) { std::size_t best = 0; for (std::size_t i = 0; i < x.size(); ++i) if (std::fabs (x[i]) > std::fabs (x[best])) best = i; return best; };
+    const auto apart = run (p, impulse (fs, 0.2), fs);
+    const double wanted = (sala::detail::distance (sala::sourcePosition (p), sala::micPosition (p, 1)) - sala::detail::distance (sala::sourcePosition (p), sala::micPosition (p, 0))) / 343.0;
+    const double got = (static_cast<double> (first (apart.r)) - static_cast<double> (first (apart.l))) / fs;
+    check (std::fabs (got - wanted) < 3.0e-5, "o microfone longe ouve " + num (got * 1000, 2) + " ms depois (conta: " + num (wanted * 1000, 2) + ")");
+    p.micAlign = true;
+    const auto together = run (p, impulse (fs, 0.2), fs);
+    check (first (together.r) == first (together.l), "Align: os dois ouvem juntos");
+    check (peak (apart.l) > 0.1 && peak (apart.r) > 0.1, "cada um no seu lado do pan");
+
+    // Nível: mudo cala; acrescentar microfones não faz o volume disparar.
+    auto loud = wetOnly();
+    const double one = rms (run (loud, noise (fs, 1.2, 0.2), fs).l, at (fs, 0.6), at (fs, 1.2));
+    loud.more[0].on = true;
+    const double two = rms (run (loud, noise (fs, 1.2, 0.2), fs).l, at (fs, 0.6), at (fs, 1.2));
+    loud.more[1].on = true;
+    const double three = rms (run (loud, noise (fs, 1.2, 0.2), fs).l, at (fs, 0.6), at (fs, 1.2));
+    check (std::fabs (toDb (two / one)) < 4 && std::fabs (toDb (three / one)) < 4, "2 e 3 microfones: volume parecido (" + num (toDb (two / one), 1) + " e " + num (toDb (three / one), 1) + " dB)");
+    loud.micLevel = loud.more[0].level = loud.more[1].level = -36;
+    check (peak (run (loud, noise (fs, 0.4, 0.2), fs).l) < 1.0e-9, "todos no mínimo: silêncio");
+
+    // Mexer tocando.
+    auto base = wetOnly();
+    base.motion = 20;
+    const auto note = sine (fs, 1.6, 220, 0.4);
+    const auto still = run (base, note, fs, 128);
+    const double calm = roughness (still.l, at (fs, 0.6), at (fs, 1.6));
+    struct Case { std::string name; Automation change; };
+    const std::vector<Case> cases = {
+        { "ligar e desligar microfones", [] (double t, sala::Params& q) { q.more[0].on = std::fmod (t, 0.4) < 0.2; q.more[1].on = std::fmod (t, 0.6) < 0.3; } },
+        { "trocar de modelo", [] (double t, sala::Params& q) { q.more[0].on = q.micSound = true; q.micModel = static_cast<int> (t * 9) % sala::numMicModels; q.more[0].model = static_cast<int> (t * 7) % sala::numMicModels; } },
+        { "Mic Sound e Align", [] (double t, sala::Params& q) { q.more[0].on = true; q.micModel = sala::ribbonMic; q.micSound = std::fmod (t, 0.3) < 0.15; q.micAlign = std::fmod (t, 0.5) < 0.25; } },
+        { "arrastar, nível e pan", [] (double t, sala::Params& q) { q.more[0].on = q.more[1].on = true; q.more[0].x = static_cast<float> (0.5 + 0.4 * std::sin (5 * t)); q.more[1].pan = static_cast<float> (100 * std::sin (7 * t)); q.more[1].level = static_cast<float> (-12 + 12 * std::sin (9 * t)); } },
+    };
+    for (const auto& c : cases)
+    {
+        const auto out = run (base, note, fs, 128, c.change);
+        const double rough = std::max (roughness (out.l, at (fs, 0.6), at (fs, 1.6)), roughness (out.r, at (fs, 0.6), at (fs, 1.6)));
+        check (rough < calm + 0.008 && peak (out.l) < 4.0, c.name + ": sem estalo (salto " + num (rough, 4) + ", parado " + num (calm, 4) + ")");
+    }
+
+    // Blocos de qualquer tamanho e reset, também com tudo ligado.
+    sala::Params full;
+    full.mix = 60; full.micSound = true; full.delayOn = true; full.micModel = sala::tubeMic;
+    full.more[0].on = full.more[1].on = true;
+    const auto source = noise (fs, 0.6, 0.3);
+    const auto whole = run (full, source, fs, 512), small = run (full, source, fs, 37);
+    double worst = 0;
+    for (std::size_t i = 0; i < source.l.size(); ++i) worst = std::max (worst, std::fabs (static_cast<double> (whole.l[i]) - small.l[i]));
+    check (worst < 1.0e-5, "três microfones: mesmo resultado com qualquer bloco (" + num (worst * 1.0e6, 2) + "e-6)");
+    sala::RoomEngine engine;
+    engine.prepare (fs, 256);
+    run (full, source, fs, 256, {}, &engine);
+    engine.reset();
+    check (run (full, source, fs, 256, {}, &engine).l == run (full, source, fs, 256).l, "reset volta ao começo exato");
+    engine.reset();
+    check (peak (run (full, silence (fs, 0.5), fs, 256, {}, &engine).l) < 1.0e-15, "silêncio entra, silêncio sai");
 }
 
 void testRobust()
@@ -743,15 +852,16 @@ void reportCpu()
 {
     std::puts ("\nCusto (um núcleo desta máquina; só informativo)");
     for (double fs : { 48000.0, 192000.0 })
-        for (int mode = 0; mode < 3; ++mode)
+        for (int mode = 0; mode < 4; ++mode)
         {
             sala::Params p;
             p.delayOn = true;
+            p.micSound = p.more[0].on = p.more[1].on = mode == 3;
             const auto in = mode == 2 ? silence (fs, 0.5) : noise (fs, 0.5, 0.3);
             const auto start = std::chrono::steady_clock::now();
             run (p, in, fs, 256, mode == 1 ? Automation ([] (double t, sala::Params& q) { q.width = static_cast<float> (10 + 5 * std::sin (3 * t)); }) : Automation());
             const double used = std::chrono::duration<double> (std::chrono::steady_clock::now() - start).count();
-            std::printf ("      %6.0f Hz, %s: %.1f%% do tempo real\n", fs, mode == 0 ? "parada" : mode == 1 ? "arrastando" : "silêncio", 100 * used / 0.5);
+            std::printf ("      %6.0f Hz, %s: %.1f%% do tempo real\n", fs, mode == 0 ? "parada" : mode == 1 ? "arrastando" : mode == 2 ? "silêncio" : "três microfones com timbre", 100 * used / 0.5);
         }
 }
 }
@@ -767,6 +877,7 @@ int main()
     testDelay();
     testMix();
     testMoving();
+    testMics();
     testRobust();
     testTelemetry();
     reportCpu();

@@ -31,7 +31,7 @@ public:
     void show (const RoomScene& s, const Arena& a, int index, int count, int direction)
     {
         const auto drawn = photo::staged (a, s.p, getWidth(), getHeight(), hidden);
-        const bool newArena = wantedArena != &a, moved = needsBackground (drawn, wanted.p, ! movingListener() && ! photo::has (a));
+        const bool newArena = wantedArena != &a, moved = needsBackground (drawn, wanted.p, ! movingMic() && ! photo::has (a));
         wanted.update (drawn, s.p);
         wantedArena = &a;
         wantedIndex = index;
@@ -91,7 +91,7 @@ public:
         dirty = true;
     }
 
-    // O que soa na sala (ver sprite::sources). O anterior fica até o novo abrir.
+    // O que soa na sala: o desenho da fonte (ver sources). O anterior fica até o novo abrir.
     void setSource (const char* key)
     {
         if (juce::String (key) != sourceKey)
@@ -101,8 +101,9 @@ public:
         }
     }
     const juce::String& currentSource() const { return sourceKey; }
-    bool isSourceReady() const { return sourceReady && listenerReady; }
-    std::function<void (juce::Point<int>)> onSource; // clique na fonte, sem arrastar
+    bool isSourceReady() const { return sourceReady && micsReady(); }
+    std::function<void (juce::Point<int>)> onSource;   // clique na fonte, sem arrastar
+    std::function<void (int, juce::Point<int>)> onMic; // e num microfone (0, 1 ou 2)
 
     // Clique numa superfície: 0 = paredes, 1 = piso, 2 = teto, e onde foi.
     std::function<void (int, juce::Point<int>)> onSurface;
@@ -140,7 +141,8 @@ public:
         receive();
         fetchObjects();
         sourceProp.tick (seconds);
-        listenerProp.tick (seconds);
+        for (auto& m : micProps)
+            m.tick (seconds);
         if (arena != nullptr)
             placeHandles(); // o mouse precisa delas mesmo antes do próximo quadro
         if (draft && ! ordered() && sinceChange > 0.18)
@@ -150,7 +152,7 @@ public:
         lean += (leanTarget - lean) * k;
 
         // Em silêncio o lugar só respira: menos quadros, menos CPU.
-        const bool lively = sounding || transition != Transition::none || titleAge < 1.2 || ordered() || sourceProp.isTurning() || listenerProp.isTurning() || dragging != Target::none || lean.getDistanceFrom (leanTarget) > 0.4f || (stage > 0.02f && stage < 0.98f);
+        const bool lively = sounding || transition != Transition::none || titleAge < 1.2 || ordered() || sourceProp.isTurning() || std::any_of (micProps.begin(), micProps.end(), [] (const auto& m) { return m.isTurning(); }) || dragging != Target::none || lean.getDistanceFrom (leanTarget) > 0.4f || (stage > 0.02f && stage < 0.98f);
         sinceFrame += seconds;
         if (lively || sinceFrame > 0.062)
         {
@@ -170,8 +172,8 @@ public:
     double frameCost() const { return lastFrameCost; }     // ms
 
     juce::Point<float> sourcePoint() const { return sourceProp.body().getCentre() + offset(); }
-    juce::Point<float> listenerPoint() const { return listenerProp.body().getCentre() + offset(); }
-    juce::Point<float> listenerBadge() const { return badge (Target::listener) + offset(); }
+    juce::Point<float> micPoint (int i) const { return micProps[static_cast<std::size_t> (i)].body().getCentre() + offset(); }
+    juce::Point<float> micBadge (int i) const { return badge (micTarget (i)) + offset(); }
     juce::Point<float> badgePoint() const { return badge (Target::source) + offset(); } // botão de mover da caixa
     // Alça da medida (GeometryParams::width, length ou height).
     juce::Point<float> handlePoint (int dimension) const { return handles[static_cast<std::size_t> (dimension)].box.getCentre() + offset(); }
@@ -252,14 +254,14 @@ public:
         dragStart = scene;
         yawAtDown = lookYaw;
         pitchAtDown = lookPitch;
-        if (dragging == Target::source || dragging == Target::listener)
+        if (isObject (dragging))
         {
             // Arrasta no plano da altura em que o objeto foi pego, sempre abaixo dos olhos.
-            const auto at = dragging == Target::source ? scene.source() : scene.listener();
+            const auto at = placeOf (dragging);
             const double fromFloor = (camera.project ({ at.x, at.y, 0.0 }) + offset() - e.position).y / camera.pixelsPerMetre (at);
             grabHeight = juce::jlimit (0.0, juce::jmax (0.0, camera.eye.z - 0.6), fromFloor);
             grabOffset = camera.project ({ at.x, at.y, grabHeight }) + offset() - e.position;
-            const int first = dragging == Target::source ? GeometryParams::sourceX : GeometryParams::listenerX;
+            const int first = firstOf (dragging);
             geometry.begin (first);
             geometry.begin (first + 1);
         }
@@ -279,7 +281,7 @@ public:
     {
         const auto delta = e.getOffsetFromDragStart().toDouble();
         mouse = e.position;
-        if (dragging == Target::source || dragging == Target::listener)
+        if (isObject (dragging))
         {
             Vec3 w = camera.unproject (e.position + grabOffset - offset(), grabHeight);
             if (photo::has (*arena))
@@ -289,7 +291,7 @@ public:
             }
             else
                 w.y = juce::jmin (camera.eye.y - 1.1, w.y); // nada passa por cima da câmera
-            geometry.place (dragging == Target::source, scene.actual, w.x, w.y);
+            geometry.place (firstOf (dragging), scene.actual, w.x, w.y);
         }
         else if (const int dim = dimensionOf (dragging); dim >= 0)
         {
@@ -311,14 +313,19 @@ public:
     {
         const auto was = dragging;
         dragging = Target::none;
-        if (was == Target::source || was == Target::listener)
+        if (isObject (was))
         {
-            const int first = was == Target::source ? GeometryParams::sourceX : GeometryParams::listenerX;
+            const int first = firstOf (was);
             geometry.end (first);
             geometry.end (first + 1);
-            if (was == Target::source && ! e.mouseWasDraggedSinceMouseDown() && onSource != nullptr)
-                onSource (e.position.roundToInt());
-            if (was == Target::listener && ! photo::has (*wantedArena)) // só agora a câmera segue o ouvinte
+            if (! e.mouseWasDraggedSinceMouseDown())
+            {
+                if (was == Target::source && onSource != nullptr)
+                    onSource (e.position.roundToInt());
+                if (micOf (was) >= 0 && onMic != nullptr)
+                    onMic (micOf (was), e.position.roundToInt());
+            }
+            if (was == Target::mic1 && ! photo::has (*wantedArena)) // só agora a câmera segue o microfone
             {
                 blend = true;
                 order (false);
@@ -338,17 +345,22 @@ public:
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
         const auto t = hitTarget (e.position);
-        if (t == Target::source || t == Target::listener)
+        if (isObject (t))
         {
-            geometry.once (t == Target::source ? GeometryParams::sourceX : GeometryParams::listenerX, t == Target::source ? 0.5 : 0.42);
-            geometry.once (t == Target::source ? GeometryParams::sourceY : GeometryParams::listenerY, t == Target::source ? 0.25 : 0.7);
+            geometry.restore (firstOf (t));
+            geometry.restore (firstOf (t) + 1);
         }
     }
 
 private:
-    enum class Target { none, source, listener, widthTag, lengthTag, heightTag, walls, floor, ceiling };
+    enum class Target { none, source, mic1, mic2, mic3, widthTag, lengthTag, heightTag, walls, floor, ceiling };
     static constexpr std::array<Target, 3> surfaces { Target::walls, Target::floor, Target::ceiling };
     static bool isSurface (Target t) { return t == Target::walls || t == Target::floor || t == Target::ceiling; }
+    static int micOf (Target t) { return t == Target::mic1 ? 0 : (t == Target::mic2 ? 1 : (t == Target::mic3 ? 2 : -1)); }
+    static Target micTarget (int i) { return i == 0 ? Target::mic1 : (i == 1 ? Target::mic2 : Target::mic3); }
+    static bool isObject (Target t) { return t == Target::source || micOf (t) >= 0; }
+    static int firstOf (Target t) { return t == Target::source ? static_cast<int> (GeometryParams::sourceX) : GeometryParams::micX + 2 * micOf (t); }
+    Vec3 placeOf (Target t) const { return t == Target::source ? scene.source() : scene.mic (micOf (t)); }
     enum class Transition { none, slide, dissolve };
     static constexpr float overscan = 24.0f; // sobra do fundo para o balanço da câmera
 
@@ -451,7 +463,7 @@ private:
             if (! draft)
                 lastBackCost = ready->cost;
             scene.update (ready->p, ready->actual);
-            if (! needsBackground (wanted.p, ready->p, ! movingListener() && ! photo::has (*wantedArena)))
+            if (! needsBackground (wanted.p, ready->p, ! movingMic() && ! photo::has (*wantedArena)))
                 scene = wanted;
             dirty = true;
         }
@@ -461,7 +473,7 @@ private:
             order (againMoving);
         }
     }
-    bool movingListener() const { return dragging == Target::listener; }
+    bool movingMic() const { return dragging == Target::mic1; }
 
     // Balanço da câmera em pixels lógicos: respiração lenta mais o olhar que segue o mouse.
     juce::Point<float> offset() const
@@ -536,13 +548,14 @@ private:
         if (! bypassed)
             paintWaves (g, false);
         paintRays (g);
-        const auto s = scene.source(), l = scene.listener();
-        const bool listenerNearer = camera.depth (l) <= camera.depth (s);
-        if (listenerNearer)
-            paintSource (g);
-        paintListener (g);
-        if (! listenerNearer)
-            paintSource (g);
+        // De longe para perto.
+        std::vector<Target> objects { Target::source };
+        for (int i = 0; i < maxMics; ++i)
+            if (micOn (scene.p, i))
+                objects.push_back (micTarget (i));
+        std::stable_sort (objects.begin(), objects.end(), [this] (Target a, Target b) { return camera.depth (placeOf (a)) > camera.depth (placeOf (b)); });
+        for (auto t : objects)
+            paintObject (g, propOf (t), placeOf (t), 1.0f, hover == t || dragging == t);
         if (! bypassed)
             paintHandles (g);
 
@@ -608,7 +621,7 @@ private:
             g.fillEllipse (p.x - r, p.y - r, 2 * r, 2 * r);
         };
         spot (scene.source(), 1.2, waveColour (0), 0.45f * kick());
-        spot (scene.listener(), 0.7, waveColour (1), 0.22f * motion.arrival);
+        spot (scene.ear(), 0.7, waveColour (1), 0.22f * motion.arrival);
     }
 
     float kick() const // quanto o alto-falante está empurrando agora
@@ -732,7 +745,7 @@ private:
     {
         if (scene.reflections.empty() || bypassed)
             return;
-        const bool handling = dragging == Target::source || dragging == Target::listener || hover == Target::source || hover == Target::listener;
+        const bool handling = isObject (dragging) || isObject (hover);
         const float base = handling ? 0.55f : (editing ? 0.22f : 0.0f);
         for (const auto& r : scene.shown)
         {
@@ -755,7 +768,7 @@ private:
                         g.drawDashedLine (line, dashes, 2, 1.1f);
                 }
             }
-            // O pedaço de som que vai chegar ao ouvido.
+            // O pedaço de som que vai chegar ao microfone.
             for (const auto& q : motion.pulses)
             {
                 const double t = SoundMotion::radiusOf (scene, q) / juce::jmax (0.01, scene.pathLength (r));
@@ -781,28 +794,46 @@ private:
     void fetchObjects()
     {
         if (! sourceReady && sourceKey.isNotEmpty())
-            if (const int i = sprite::findSource (sourceKey); i >= 0)
-                if (auto sheet = painter->object (sprite::sources[static_cast<std::size_t> (i)].key))
-                {
-                    sourceProp.setSheet (std::move (sheet));
-                    sourceReady = dirty = true;
-                }
-        if (! listenerReady)
-            if (auto sheet = painter->object ("head"))
+            if (auto sheet = painter->object (sourceKey.toRawUTF8()))
             {
-                listenerProp.setSheet (std::move (sheet));
-                listenerReady = dirty = true;
+                sourceProp.setSheet (std::move (sheet));
+                sourceReady = dirty = true;
             }
+        for (int i = 0; i < maxMics; ++i)
+        {
+            auto& shown = micShown[static_cast<std::size_t> (i)];
+            const int model = micOn (scene.p, i) ? micModelOf (scene.p, i) : -1;
+            if (shown == model)
+                continue;
+            std::shared_ptr<const sprite::Sheet> sheet;
+            if (model >= 0 && (sheet = painter->object (micInfo (model).key)) == nullptr)
+                continue; // o anterior fica até este abrir
+            micProps[static_cast<std::size_t> (i)].setSheet (std::move (sheet));
+            shown = model;
+            dirty = true;
+        }
+    }
+    bool micsReady() const
+    {
+        for (int i = 0; i < maxMics; ++i)
+            if (micShown[static_cast<std::size_t> (i)] != (micOn (scene.p, i) ? micModelOf (scene.p, i) : -1))
+                return false;
+        return true;
     }
 
-    // Tamanho real, com um máximo para não tapar a sala.
+    // Tamanho real, com um máximo para não tapar a sala. A fonte olha para o microfone 1; o par
+    // do disco olha para a frente da sala e os outros microfones, para a fonte.
     void placeObjects()
     {
-        const auto src = scene.source(), ear = scene.listener();
-        const Vec3 toEar = ear - src;
+        const auto src = scene.source();
+        const auto toward = [] (Vec3 d, Vec3 otherwise) { return d.length() < 0.05 ? otherwise : d; };
         const auto room = static_cast<float> (getWidth() - covered);
-        sourceProp.place (camera, src, toEar.length() < 0.05 ? Vec3 { 0, 1, 0 } : toEar, false, room * 0.5f);
-        listenerProp.place (camera, ear, { 0, -1, 0 }, true, room * 0.35f);
+        sourceProp.place (camera, src, toward (scene.mic (0) - src, { 0, 1, 0 }), room * 0.5f);
+        for (int i = 0; i < maxMics; ++i)
+        {
+            const auto at = scene.mic (i);
+            micProps[static_cast<std::size_t> (i)].place (camera, at, micModelOf (scene.p, i) == discPair ? Vec3 { 0, -1, 0 } : toward (src - at, { 0, -1, 0 }), room * 0.35f);
+        }
     }
 
     // Quanto o piso devolve do que está em pé sobre ele.
@@ -824,12 +855,8 @@ private:
         prop.paint (g, light, static_cast<float> (scale), opacity, floorMirror(), hot ? accent().interpolatedWith (juce::Colours::white, 0.4f).withAlpha (0.14f) : juce::Colour());
     }
 
-    void paintSource (juce::Graphics& g) { paintObject (g, sourceProp, scene.source(), 1.0f, hover == Target::source || dragging == Target::source); }
-
-    void paintListener (juce::Graphics& g)
-    {
-        paintObject (g, listenerProp, scene.listener(), 1.0f, hover == Target::listener || dragging == Target::listener);
-    }
+    sprite::Prop& propOf (Target t) { return t == Target::source ? sourceProp : micProps[static_cast<std::size_t> (micOf (t))]; }
+    const sprite::Prop& propOf (Target t) const { return t == Target::source ? sourceProp : micProps[static_cast<std::size_t> (micOf (t))]; }
 
     //==============================================================================
     // O que se pode mudar, sempre à vista: linhas de medida com alças, e superfícies que se clicam.
@@ -847,14 +874,14 @@ private:
             case Target::widthTag: return GeometryParams::width;
             case Target::lengthTag: return GeometryParams::length;
             case Target::heightTag: return GeometryParams::height;
-            case Target::none: case Target::source: case Target::listener:
+            case Target::none: case Target::source: case Target::mic1: case Target::mic2: case Target::mic3:
             case Target::walls: case Target::floor: case Target::ceiling: break;
         }
         return -1;
     }
 
     // As linhas ficam na profundidade em que a sala tem um bom tamanho na tela; cada alça procura
-    // na sua linha um lugar que não cubra a caixa, o ouvinte nem outra alça.
+    // na sua linha um lugar que não cubra a fonte, um microfone nem outra alça.
     void placeHandles()
     {
         placeObjects();
@@ -866,7 +893,9 @@ private:
         handles[GeometryParams::length] = { { W, 0, 0 }, { W, deep, 0 }, {}, { 0, 1, 0 }, {}, kept[1] };
         handles[GeometryParams::height] = { { 0, slice, 0 }, { 0, slice, H }, {}, { 0, 0, 1 }, {}, kept[2] };
 
-        std::vector<juce::Rectangle<float>> busy { sourceProp.body(), listenerProp.body() };
+        std::vector<juce::Rectangle<float>> busy { sourceProp.body() };
+        for (const auto& m : micProps)
+            busy.push_back (m.body());
         const auto free = getLocalBounds().withTrimmedRight (covered).toFloat().withTrimmedTop (228.0f).withTrimmedBottom (184.0f).reduced (82.0f, 0.0f);
         for (std::size_t i = 0; i < handles.size(); ++i)
         {
@@ -887,7 +916,7 @@ private:
                 for (std::size_t b = 0; b < busy.size(); ++b) // sobre outro botão é pior que sobre um objeto
                 {
                     const auto both = busy[b].getIntersection (r.expanded (6.0f));
-                    cost += both.getWidth() * both.getHeight() * (b > 1 ? 5.0f : 1.0f);
+                    cost += both.getWidth() * both.getHeight() * (b > micProps.size() ? 5.0f : 1.0f);
                 }
                 if (cost < best)
                 {
@@ -1009,8 +1038,9 @@ private:
             g.drawText (names[i] + juce::String (size, size < 9.995 ? 2 : 1) + " m", r, juce::Justification::centred);
         }
 
-        // Caixa e ouvinte: um botão de mover sobre cada um.
-        for (auto t : { Target::source, Target::listener })
+        // Fonte e microfones: um botão de mover sobre cada um.
+        const bool several = micCount (scene.p) > 1;
+        for (auto t : { Target::source, Target::mic1, Target::mic2, Target::mic3 })
         {
             const auto c = badge (t);
             if (c.y < -500.0f)
@@ -1026,12 +1056,21 @@ private:
                 g.drawLine ({ c, c + d * 5.0f }, 1.4f);
                 arrowHead (g, c + d * 5.0f, d, 4.5f);
             }
+            if (several && micOf (t) >= 0) // qual é qual
+            {
+                const auto tag = juce::Rectangle<float> (15.0f, 15.0f).withCentre (c.translated (r, -r * 0.7f));
+                g.setColour (accent());
+                g.fillEllipse (tag);
+                g.setColour (juce::Colour (0xff101014));
+                g.setFont (juce::Font (juce::FontOptions (skin::sans(), 11.0f, juce::Font::bold)));
+                g.drawText (juce::String (micOf (t) + 1), tag, juce::Justification::centred, false);
+            }
         }
     }
 
     juce::Point<float> badge (Target t) const
     {
-        const auto body = (t == Target::source ? sourceProp : listenerProp).body();
+        const auto body = propOf (t).body();
         if (body.isEmpty())
             return { 0.0f, -1000.0f };
         // Acima do objeto; objeto alto, por cima dele mesmo, sem entrar no título.
@@ -1044,7 +1083,7 @@ private:
         if (hover == Target::none || selected != Target::none || bypassed)
             return;
         const auto text = isSurface (hover) ? (hover == Target::walls ? "Click to change wall material" : (hover == Target::floor ? "Click to change floor material" : (skyHint (*arena, scene.actual) != nullptr ? skyHint (*arena, scene.actual) : "Click to change ceiling material")))
-                        : (dimensionOf (hover) >= 0 ? "Drag to resize" : (hover == Target::source ? "Drag to move, click to change" : "Drag to move"));
+                        : (dimensionOf (hover) >= 0 ? "Drag to resize" : "Drag to move, click to change");
         const auto font = juce::Font (juce::FontOptions (skin::sans(), 14.0f, juce::Font::bold));
         const float w = juce::GlyphArrangement::getStringWidth (font, text) + 26.0f;
         const auto area = getLocalBounds().withTrimmedRight (covered).toFloat().withTrimmedTop (60.0f).withTrimmedBottom (90.0f).reduced (8.0f);
@@ -1175,22 +1214,35 @@ private:
         if (arena == nullptr)
             return Target::none;
         const auto local = m - offset();
-        const auto s = scene.source(), l = scene.listener();
-        const bool overSource = sourceProp.body().contains (local), overListener = listenerProp.body().contains (local);
-        for (auto t : { Target::source, Target::listener })
+        const std::array<Target, 4> objects { Target::source, Target::mic1, Target::mic2, Target::mic3 };
+        for (auto t : objects)
             if (badge (t).getDistanceFrom (local) < 18.0f)
                 return t;
         for (std::size_t i = 0; i < handles.size(); ++i)
             if (handles[i].box.expanded (5.0f).contains (local))
                 return std::array<Target, 3> { Target::widthTag, Target::lengthTag, Target::heightTag }[i];
-        if (overListener && (! overSource || camera.depth (l) <= camera.depth (s)))
-            return Target::listener;
-        if (overSource)
-            return Target::source;
+        auto nearest = Target::none;
+        for (auto t : objects)
+            if (propOf (t).body().contains (local) && (nearest == Target::none || camera.depth (placeOf (t)) <= camera.depth (placeOf (nearest))))
+                nearest = t;
+        if (nearest != Target::none)
+            return nearest;
         for (const auto& f : faces())
             if (outline (f, camera.eye.y).contains (local))
                 return f.target;
         return Target::none;
+    }
+
+    // Os raios são os do microfone em que se mexe; sem nenhum, os do principal.
+    void look (int mic)
+    {
+        const int now = juce::jmax (0, mic);
+        for (auto* s : { &scene, &wanted })
+            if (s->focus != now)
+            {
+                s->focus = now;
+                s->update (s->p, s->actual);
+            }
     }
 
     void setHover (Target t)
@@ -1203,8 +1255,9 @@ private:
         if (t == hover)
             return;
         hover = t;
+        look (micOf (dragging == Target::none ? t : dragging));
         const int dim = dimensionOf (t);
-        setMouseCursor (t == Target::source || t == Target::listener ? juce::MouseCursor::DraggingHandCursor
+        setMouseCursor (isObject (t) ? juce::MouseCursor::DraggingHandCursor
                         : dim == GeometryParams::width ? juce::MouseCursor::LeftRightResizeCursor
                         : dim >= 0 ? juce::MouseCursor::UpDownResizeCursor
                         : isSurface (t) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
@@ -1239,9 +1292,11 @@ private:
 
     Target hover = Target::none, dragging = Target::none, pressed = Target::none, selected = Target::none;
     std::array<Handle, 3> handles;
-    sprite::Prop sourceProp, listenerProp;
+    sprite::Prop sourceProp;
+    std::array<sprite::Prop, maxMics> micProps;
+    std::array<int, maxMics> micShown { -1, -1, -1 };
     juce::String sourceKey;
-    bool sourceReady = false, listenerReady = false;
+    bool sourceReady = false;
     juce::Point<float> mouse;
     juce::Point<float> grabOffset;
     juce::Point<double> dragAxis;

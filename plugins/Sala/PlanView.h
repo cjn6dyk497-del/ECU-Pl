@@ -81,11 +81,13 @@ public:
             }
         }
 
-        const auto s = scene.source(), l = scene.listener();
-        const auto ps = toScreen (s.x, s.y), pl = toScreen (l.x, l.y);
+        const auto s = scene.source();
+        const auto ps = toScreen (s.x, s.y), first = micAt (0);
         g.setColour (juce::Colours::white.withAlpha (0.4f));
         const float dashes[] { 4.0f, 4.0f };
-        g.drawDashedLine ({ ps, pl }, dashes, 2, 1.0f);
+        for (int i = 0; i < maxMics; ++i)
+            if (micOn (scene.p, i))
+                g.drawDashedLine ({ ps, micAt (i) }, dashes, 2, 1.0f);
         g.setColour (wall.brighter (0.15f));
         g.drawRect (r.expanded (4.0f), 4.0f);
         if (hover >= resizeX || dragging >= resizeX)
@@ -108,11 +110,11 @@ public:
             g.fillRoundedRectangle (grip, 2.5f);
         }
 
-        // Caixa virada para o ouvinte; cabeça olhando para a frente.
+        // Fonte virada para o microfone 1.
         {
             juce::Path box;
             box.addRoundedRectangle (-7.0f, -6.0f, 14.0f, 12.0f, 2.0f);
-            const auto turn = juce::AffineTransform::rotation (std::atan2 (pl.y - ps.y, pl.x - ps.x) - juce::MathConstants<float>::halfPi).translated (ps);
+            const auto turn = juce::AffineTransform::rotation (std::atan2 (first.y - ps.y, first.x - ps.x) - juce::MathConstants<float>::halfPi).translated (ps);
             g.setColour (juce::Colour (0xff1c1b20));
             g.fillPath (box, turn);
             g.setColour (hover == moveSource || dragging == moveSource ? juce::Colours::white : accent);
@@ -121,20 +123,29 @@ public:
             cone.addTriangle (-4.0f, 6.0f, 4.0f, 6.0f, 0.0f, 1.0f);
             g.fillPath (cone, turn);
         }
-        g.setColour (juce::Colour (0xffe8dccb));
-        juce::Path nose;
-        nose.addTriangle (pl.x - 4.0f, pl.y - 5.0f, pl.x + 4.0f, pl.y - 5.0f, pl.x, pl.y - 11.0f);
-        g.fillPath (nose);
-        g.fillEllipse (pl.x - 7.0f, pl.y - 7.0f, 14.0f, 14.0f);
-        g.setColour (hover == moveListener || dragging == moveListener ? accent : juce::Colour (0xff1c1b20));
-        g.fillRoundedRectangle (pl.x - 9.5f, pl.y - 4.0f, 4.0f, 8.0f, 2.0f);
-        g.fillRoundedRectangle (pl.x + 5.5f, pl.y - 4.0f, 4.0f, 8.0f, 2.0f);
+        // Microfones, com um bico para onde apontam.
+        for (int i = maxMics - 1; i >= 0; --i)
+        {
+            if (! micOn (scene.p, i))
+                continue;
+            const auto c = micAt (i);
+            const float aim = micModelOf (scene.p, i) == discPair || c.getDistanceFrom (ps) < 1.0f ? -juce::MathConstants<float>::halfPi : std::atan2 (ps.y - c.y, ps.x - c.x);
+            const bool hot = hover == moveMic + i || dragging == moveMic + i;
+            juce::Path beak;
+            beak.addTriangle (5.0f, -5.0f, 5.0f, 5.0f, 13.0f, 0.0f);
+            g.setColour (hot ? accent : juce::Colour (0xffe8dccb));
+            g.fillPath (beak, juce::AffineTransform::rotation (aim).translated (c));
+            g.fillEllipse (c.x - 7.5f, c.y - 7.5f, 15.0f, 15.0f);
+            g.setColour (juce::Colour (0xff1c1b20));
+            g.setFont (juce::Font (juce::FontOptions (skin::sans(), 11.0f, juce::Font::bold)));
+            g.drawText (juce::String (i + 1), juce::Rectangle<float> (15.0f, 15.0f).withCentre (c), juce::Justification::centred, false);
+        }
 
         g.setColour (juce::Colours::white.withAlpha (0.85f));
         g.setFont (skin::smallCaps (9.5f, 0.0f));
         const auto metres = [] (double v) { return juce::String (v, 1) + " m"; };
         g.drawText (metres (scene.p.width) + juce::String::fromUTF8 (" \xc3\x97 ") + metres (scene.p.length), 11, getHeight() - 18, getWidth() - 22, 13, juce::Justification::centredLeft);
-        g.drawText (metres ((s - l).length()) + " apart", 11, getHeight() - 18, getWidth() - 22, 13, juce::Justification::centredRight);
+        g.drawText (metres ((s - scene.mic (0)).length()) + " apart", 11, getHeight() - 18, getWidth() - 22, 13, juce::Justification::centredRight);
     }
 
     void mouseMove (const juce::MouseEvent& e) override { setHover (hitTarget (e.position)); }
@@ -144,10 +155,10 @@ public:
     {
         dragging = hitTarget (e.position);
         dragStart = scene.p;
-        const auto s = scene.source(), l = scene.listener();
-        if (dragging == moveSource || dragging == moveListener)
+        if (isObject (dragging))
         {
-            grab = (dragging == moveSource ? toScreen (s.x, s.y) : toScreen (l.x, l.y)) - e.position;
+            const auto s = scene.source();
+            grab = (dragging == moveSource ? toScreen (s.x, s.y) : micAt (dragging - moveMic)) - e.position;
             geometry.begin (firstId());
             geometry.begin (firstId() + 1);
         }
@@ -159,10 +170,10 @@ public:
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
-        if (dragging == moveSource || dragging == moveListener)
+        if (isObject (dragging))
         {
             const auto p = e.position + grab - roomArea().getPosition();
-            geometry.place (dragging == moveSource, scene.p, p.x / fit, p.y / fit);
+            geometry.place (firstId(), scene.p, p.x / fit, p.y / fit);
         }
         else if (dragging != nothing)
         {
@@ -175,7 +186,7 @@ public:
 
     void mouseUp (const juce::MouseEvent& e) override
     {
-        if (dragging == moveSource || dragging == moveListener)
+        if (isObject (dragging))
         {
             geometry.end (firstId());
             geometry.end (firstId() + 1);
@@ -191,9 +202,15 @@ public:
     }
 
 private:
-    enum { nothing = 0, moveSource, moveListener, resizeX, resizeY };
+    enum { nothing = 0, moveSource, moveMic, resizeX = moveMic + maxMics, resizeY };
+    static bool isObject (int t) { return t == moveSource || (t >= moveMic && t < resizeX); }
+    juce::Point<float> micAt (int i) const
+    {
+        const auto m = scene.mic (i);
+        return toScreen (m.x, m.y);
+    }
 
-    int firstId() const { return dragging == moveSource ? GeometryParams::sourceX : GeometryParams::listenerX; }
+    int firstId() const { return dragging == moveSource ? static_cast<int> (GeometryParams::sourceX) : GeometryParams::micX + 2 * (dragging - moveMic); }
 
     double fitFor (const Params& p) const
     {
@@ -208,10 +225,17 @@ private:
 
     int hitTarget (juce::Point<float> m) const
     {
-        const auto s = scene.source(), l = scene.listener();
-        const float a = m.getDistanceFrom (toScreen (s.x, s.y)), b = m.getDistanceFrom (toScreen (l.x, l.y));
-        if (juce::jmin (a, b) < 14.0f)
-            return a < b ? moveSource : moveListener;
+        const auto s = scene.source();
+        int best = moveSource;
+        float away = m.getDistanceFrom (toScreen (s.x, s.y));
+        for (int i = 0; i < maxMics; ++i)
+            if (const float d = m.getDistanceFrom (micAt (i)); micOn (scene.p, i) && d <= away)
+            {
+                best = moveMic + i;
+                away = d;
+            }
+        if (away < 14.0f)
+            return best;
         const auto r = roomArea();
         if (std::abs (m.x - r.getRight()) < 8.0f && m.y > r.getY() && m.y < r.getBottom())
             return resizeX;

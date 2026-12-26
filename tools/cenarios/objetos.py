@@ -1,20 +1,23 @@
-# Sprites dos objetos da Sala (caixa, cabeça binaural, instrumentos): atlas com três camadas de luz, máscara e medidas.
+# Sprites dos objetos da Sala (caixa, cantor, microfones, instrumentos): atlas com três camadas de luz, máscara e medidas.
 # Uso: objetos.py rascunho|prova|final <key>...   Saída: plugins/Sala/assets/objetos/ + plugins/Sala/SpriteInfo.h
+# Depois de refazer um microfone, rodar encolhe.py. Cantor e microfones vêm de captacao.py.
 # Objetos em metros, origem no chão, frente em -Y. Bateria, piano, violão e amplificador vêm de instrumentos.py.
 import json, sys
 from equipamentos import *
 from rlib import _m, _suave
 import rlib as R
 OUT=os.path.join(ROOT,'plugins/Sala/assets/objetos')
-G15=[-75+15*i for i in range(11)]; G20=[-60+20*i for i in range(7)]
+G15=[-75+15*i for i in range(11)]; G20=[-60+20*i for i in range(7)]; VOLTA=[30*i for i in range(12)]
 # altura do quadro (px), distância da câmera, giros, altura do som (m), trecho reto do tubo (z de cima, z de baixo, y do tubo)
-OBJ=dict(speaker=(560,4,G15,1.10,(.80,.08,0)),head=(560,4,G15,1.20,(.80,.08,0)),voice=(560,4,G20,1.54,(1.10,.08,.09)),guitar=(560,4,G20,.75,None),amp=(440,4,G20,.45,None),drums=(460,6,G20,.75,None),piano=(480,6,G20,.95,None),cello=(560,4,G20,.60,None))
+OBJ=dict(speaker=(560,4,G15,1.10,(.80,.08,0)),guitar=(560,4,G20,.75,None),amp=(440,4,G20,.45,None),drums=(460,6,G20,.75,None),piano=(480,6,G20,.95,None),cello=(560,4,G20,.60,None),
+  singer=(640,4,G15,1.50,None),**{k:(760,4,VOLTA,1.50,(1.15,.10,y)) for k,y in (('disc',0),('pair',0),('condenser',.09),('tube',.11),('dynamic',.10),('broadcast',.07),('ribbon',0),('omni',.03))})
 
 # ---- modelos ----
 def _satin(nome,col,rough=.42,grao=.25,metal=0):
     def mk():
         m=mat(nome,col,rough,metal); g=G(m); n=g('TexNoise',Vector=g.co(),Scale=7,Detail=8,Roughness=.65); f=g('TexNoise',Vector=g.co(),Scale=900,Detail=2); g.out(Roughness=g.range(n,.3,.7,rough-.07,rough+.10),Normal=g.bump(f,grao,.0004)); return m
     return _m(nome,mk)
+import sys as _s; _s.modules.setdefault('objetos',_s.modules[__name__])
 def base_redonda(y=0,r=.15):
     k=_satin('ferro base',(.022,.022,.024),.40,.5); return [torno([(0,.004),(r*.94,.004),(r,.008),(r,.017),(r*.965,.023),(r*.5,.030),(.026,.034),(.024,.055),(.019,.060),(0,.060)],k,(0,y,0),96),torno([(r*.96,0),(r*.97,.006),(r*.9,.006)],borracha(),(0,y,0),96)]
 def speaker():
@@ -49,14 +52,7 @@ def orelha(s,z,m):
     for j in range(NR+6):
         for i in range(n): q=[j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i]; F.append(q if s<0 else q[::-1])
     o=malha('orelha',V,F,m,True); return o
-def head():
-    e=1.20; corpo=_satin('uretano cinza',(.150,.154,.160),.62,.8); sil=_m('silicone',lambda:mat('silicone',(.215,.208,.203),.50)); G(sil).out(Subsurface_Weight=.12,Subsurface_Scale=.004); k=preto(); P=[]
-    b=[ball((0,.008,e+.046),1,corpo,64,(.0820,.1040,.1010)),ball((0,-.028,e-.008),1,corpo,64,(.0665,.0690,.1010)),ball((0,-.047,e-.066),1,corpo,48,(.0450,.0470,.0430)),ball((0,-.088,e-.018),1,corpo,32,(.0125,.0230,.0270)),ball((0,-.076,e+.024),1,corpo,32,(.0480,.0220,.0130)),ball((0,-.078,e-.056),1,corpo,32,(.0240,.0200,.0110)),cyl((0,.018,e-.010),(0,.024,e-.165),.0590,corpo,.0650,64)]
-    b.append(aneis([superelipse(a,q,z,2.4,96,0,.022) for a,q,z in _cat(((.056,.054,e-.096),(.070,.064,e-.122),(.104,.075,e-.141),(.148,.085,e-.158),(.182,.092,e-.180),(.198,.095,e-.212),(.201,.095,e-.250),(.196,.093,e-.285)),6)],corpo))
-    o=join(b); q=o.modifiers.new('r','REMESH'); q.mode='VOXEL'; q.voxel_size=.0032; q.use_smooth_shade=True; q=o.modifiers.new('s','SMOOTH'); q.factor=.5; q.iterations=16; P.append(o)
-    P+=[orelha(s,e,sil) for s in (-1,1)]
-    P+=[aneis([superelipse(a,q,z,2.4,96,0,.022) for a,q,z in ((.176,.077,e-.299),(.188,.086,e-.297),(.1925,.0885,e-.285),(.1925,.0885,e-.279))],k),cyl((0,.006,e-.316),(0,.006,e-.297),.044,k,n=48,bv=.003)]
-    P+=[cyl((0,0,.862),(0,0,.888),.0190,cromo(),n=48,bv=.002),cyl((0,0,.825),(0,0,.864),.0150,k,n=32,bv=.002),cyl((0,0,.05),(0,0,.888),.0105,_satin('preto tubo',(.030,.030,.032),.45,.1),n=48)]+base_redonda(0,.155); return P
+def condenser(): return voice()
 def voice():
     P=[]; k=_satin('niquel escuro',(.23,.23,.235),.27,.1,1); c=_satin('champanhe',(.80,.70,.55),.27,.15,1); y0=.09; zc=1.42; te=_m('tela latao',lambda:mat('tela',(.62,.60,.55),.30,1)); r=.0262
     P+=base_redonda(y0,.150)+[cyl((0,y0,.05),(0,y0,1.17),.0115,k,n=48),cyl((0,y0,1.17),(0,y0,1.215),.0175,k,n=40,bv=.002),cyl((0,y0,1.21),(0,y0,1.40),.0078,cromo(),n=32)]
@@ -147,6 +143,8 @@ def cello():
     P+=monta(A,mw=Matrix.Translation((.375,.03,.503))@Matrix.Rotation(math.radians(38),4,'Z')); return P
 def modelo(k):
     if k in globals(): return globals()[k]()
+    import captacao as C
+    if hasattr(C,k): return getattr(C,k)()
     import instrumentos as I; return I.OBJETOS[k]()
 
 # ---- captura ----
@@ -166,7 +164,7 @@ def _enche(c,a):
         wb=blur(a,s); cb=blur(c,s)/np.maximum(wb,1e-4); k=np.clip(wb*6,0,1); f=f*(1-k)+cb*k
     k=np.clip((a-.5)*2.5,0,1); return np.maximum(o*k+f*(1-k),0)
 def captura(key,spp,esc=1.0):
-    H,D,ang,som,tub=OBJ[key]; R.start(5); sc=R.sc; modelo(key); Q=_pontos(); dir_=lambda t:math.radians(t-180) if key=='head' else math.radians(-t)
+    H,D,ang,som,tub=OBJ[key]; R.start(5); sc=R.sc; modelo(key); Q=_pontos(); dir_=lambda t:math.radians(-t)
     X=[];Z=[]
     for t in ang:
         a=-dir_(t); c,s=math.cos(a),math.sin(a); x=Q[:,0]*c-Q[:,1]*s; y=Q[:,0]*s+Q[:,1]*c; k=D/(D+y); X+=[(x*k).min(),(x*k).max()]; zz=1.6+(Q[:,2]-1.6)*k; Z+=[zz.min(),zz.max()]
@@ -194,7 +192,7 @@ def captura(key,spp,esc=1.0):
     for o in sc.objects:
         if o.type in ('MESH','CURVE','FONT'): o.visible_camera=(o is piso)
         if o.type=='LIGHT': o.hide_render=True
-    G(fl).out(Base_Color=(.8,.8,.8)); g.t.links.remove(bg.inputs[0].links[0]); bg.inputs[0].default_value=(1,1,1,1); c.diffuse_bounces=0; c.max_bounces=0 if key!='voice' else 1; c.samples=min(spp,24); r.resolution_x=int(Wp*min(esc,.5)); r.resolution_y=int(H*min(esc,.5))
+    G(fl).out(Base_Color=(.8,.8,.8)); g.t.links.remove(bg.inputs[0].links[0]); bg.inputs[0].default_value=(1,1,1,1); c.diffuse_bounces=0; c.max_bounces=0 if key not in ('condenser',) else 1; c.samples=min(spp,24); r.resolution_x=int(Wp*min(esc,.5)); r.resolution_y=int(H*min(esc,.5))
     B=[roda(t)['amb'][...,0] for t in ang]; dt=time.time()-t0
     cols=[];mk=[]
     yy,xx=np.mgrid[0:H,0:Wp]; borda=np.clip(np.minimum(np.minimum(xx,Wp-1-xx),np.minimum(yy,H-1-yy))/(.03*H),0,1); borda=borda*borda*(3-2*borda)
@@ -223,7 +221,7 @@ def cabecalho(J):
 // Gerado por tools/cenarios/objetos.py; não editar à mão.
 // Cada atlas (assets/objetos/<key>.jpg) tem 3 linhas de luz (ambiente, esquerda, direita) e um quadro por coluna.
 // A máscara (<key>-m.png) tem 1 linha: R = cobertura do objeto, G = sombra no chão.
-// Câmera a 1,6 m de altura, olhar horizontal. Giro 0 = de frente (head: de costas); positivo = frente para a direita.
+// Câmera a 1,6 m de altura, olhar horizontal. Giro 0 = de frente; positivo = frente para a direita.
 namespace sala
 {
 struct SpriteInfo
@@ -233,7 +231,7 @@ struct SpriteInfo
     float perMetre;              // px por metro no plano do centro do objeto
     float anchorX, anchorY;      // px, ponto do chão no centro do objeto
     float firstAngle, stepAngle; // graus
-    float sourceHeight;          // m, de onde sai o som (head: altura dos ouvidos)
+    float sourceHeight;          // m, de onde sai o som, ou onde fica a cápsula do microfone
     float tubeTop, tubeBottom;   // px, trecho reto do tubo que pode ser esticado (0, 0 = não esticar)
     float distance;              // m, da câmera ao centro
 };

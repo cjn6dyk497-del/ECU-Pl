@@ -152,13 +152,22 @@ public:
             const auto sheet = sprite::load (key);
             if (sheet == nullptr)
                 return;
-            const int frame = juce::jmin (sheet->info->frames / 2 + 1, sheet->info->frames - 1);
+            // Microfone: só a cabeça, que é o que os distingue; o pedestal é igual em todos.
+            const auto& info = *sheet->info;
+            const bool mic = sprite::isRound (info);
+            const int frame = mic ? 1 : juce::jmin (info.frames / 2 + 1, info.frames - 1);
             sprite::Lighting light;
             light.ambient = { 0.75f, 0.75f, 0.75f };
             light.left = { 1.0f, 0.96f, 0.9f };
             light.shadow = 0.0f;
-            const auto whole = sprite::develop (*sheet, frame, 1, 0.0f, light);
-            const auto body = (sheet->body[static_cast<std::size_t> (frame)] * 0.5f).getSmallestIntegerContainer().getIntersection (whole.getBounds());
+            const auto whole = sprite::develop (*sheet, frame, mic ? 0u : 1u, 0.0f, light);
+            auto box = sheet->body[static_cast<std::size_t> (frame)];
+            if (mic)
+            {
+                const float side = info.perMetre * (juce::String (key) == "disc" || juce::String (key) == "pair" ? 0.36f : 0.27f);
+                box = juce::Rectangle<float> (info.anchorX - 0.5f * side, box.getY() - 5.0f, side, side);
+            }
+            const auto body = (mic ? box : box * 0.5f).getSmallestIntegerContainer().getIntersection (whole.getBounds());
             const auto image = whole.getClippedImage (body).createCopy();
             const juce::ScopedLock lock (guard);
             images[objectImage (key)] = image;

@@ -1,9 +1,23 @@
 #pragma once
+#include <array>
 
 // Sala: reverb e delay numa sala simulada. Dados que ligam a interface ao motor (sem JUCE).
 namespace sala
 {
 enum Material { concrete = 0, brick, wood, glass, tile, plaster, carpet, curtain, foam, numMaterials };
+enum MicModel { discPair = 0, cardioidPair, condenserMic, tubeMic, dynamicMic, broadcastMic, ribbonMic, omniMic, numMicModels };
+constexpr int maxMics = 3;
+
+struct Mic
+{
+    bool on = false;
+    int model = condenserMic;
+    float x = 0.5f, y = 0.5f; // 0..1 da largura e do comprimento
+    float level = 0;          // dB, -36..12 (-36 = mudo)
+    float pan = 0;            // -100..100
+
+    bool operator== (const Mic& o) const { return on == o.on && model == o.model && x == o.x && y == o.y && level == o.level && pan == o.pan; }
+};
 
 struct Params
 {
@@ -11,7 +25,13 @@ struct Params
     float width = 8, length = 12, height = 4;       // 2..40, 2..60, 2..20
     int walls = plaster, floor = wood, ceiling = plaster; // Material
     float sourceX = 0.5f, sourceY = 0.25f;          // 0..1 da largura e do comprimento
-    float listenerX = 0.5f, listenerY = 0.7f;       // 0..1; o ouvinte olha para y = 0 (para a frente)
+    float listenerX = 0.5f, listenerY = 0.7f;       // 0..1; o microfone 1, que olha para y = 0 (para a frente)
+    int source = 1;                                 // quem soa (SourceKind em RoomModel.h)
+    int micModel = discPair;                        // o microfone 1 está sempre ligado
+    float micLevel = 0, micPan = 0;
+    std::array<Mic, maxMics - 1> more { { { false, condenserMic, 0.5f, 0.35f }, { false, omniMic, 0.3f, 0.9f } } };
+    bool micAlign = false;                          // todos recebem o som direto ao mesmo tempo
+    bool micSound = false;                          // timbre dos microfones; desligado, o áudio passa sem coloração
 
     float decay = 100;       // %, 25..400, multiplica o tempo natural da sala
     float damping = 50;      // %, 0..100, perda de agudos (50 = natural)

@@ -515,6 +515,8 @@ struct Stage
         };
         put (p.sourceX, p.sourceY);
         put (p.listenerX, p.listenerY);
+        for (auto& m : p.more)
+            put (m.x, m.y);
         return p;
     }
 

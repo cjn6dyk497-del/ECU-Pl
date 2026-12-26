@@ -73,7 +73,7 @@ tenta os próximos palpites, porque uma melodia de poucas notas cabe em mais de 
 ## Sala: reverb e delay numa sala que você vê
 
 Catorze lugares, da catedral à cabine de voz. Escolha as medidas, os materiais e a
-posição da fonte e do ouvinte (a cabeça de microfones). O
+posição da fonte e dos microfones. O
 desenho e o som usam a mesma conta: a cada ataque do áudio, a onda sai da fonte, bate
 nas paredes e perde força conforme o material, em câmera lenta. A cor diz quantas vezes a
 onda já bateu: branca no som direto, amarela na primeira reflexão, laranja na segunda e
@@ -85,11 +85,23 @@ magenta na terceira.
 
 ![Os catorze lugares](docs/sala-places.jpg)
 
-- **Arraste** a fonte, a cabeça ou as alças W, L e H; clique numa parede, no piso ou no
+![Três microfones em volta do cantor](docs/sala-mics.jpg)
+
+- **Arraste** a fonte, os microfones ou as alças W, L e H; clique numa parede, no piso ou no
   teto para trocar o material. *Plan* mostra a planta e *Ping* solta uma onda sem
   precisar de som.
 - **Source** escolhe o que toca na sala: caixa, voz, violão, amplificador, bateria, piano
-  ou violoncelo. Muda só a imagem; em *Auto*, cada lugar tem o seu.
+  ou violoncelo. Cada um joga o som do seu jeito: o amplificador quase só para a frente, a
+  bateria para todos os lados. Em *Auto*, cada lugar tem o seu.
+- **Mics** (na barra de baixo, na aba *Mics* ou clicando no microfone): até três, cada um
+  com posição, nível e pan. São oito tipos, de par estéreo a fita, e cada um ouve de um
+  jeito: o condensador ignora as costas, a fita ignora os lados, o omni ouve tudo. O
+  microfone 1 está sempre ligado. Trocar de lugar ou de preset não mexe nos microfones.
+- **Mic Sound** ligado dá ao som o timbre do tipo de microfone escolhido, inspirado nas
+  classes clássicas, e reforça os graves de quem está perto da fonte. Desligado, o áudio
+  passa sem coloração. É uma aproximação da classe, não a cópia de um modelo.
+- **Align** atrasa os microfones mais próximos para todos ouvirem a fonte juntos. Desligado,
+  cada um ouve no seu tempo, como numa gravação de verdade.
 - **Time response**: som direto, primeiras reflexões, cauda e repetições do delay.
   **RT60 by band**: quanto o reverb dura em cada faixa, do grave ao agudo.
 - **Decay** estica ou encurta o tempo natural da sala; **Size** aumenta tudo junto.
