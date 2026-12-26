@@ -2,7 +2,7 @@
 
 // Gráficos da Sala: resposta no tempo (direto, reflexões, cauda, repetições) e reverberação por banda.
 
-#include "RoomView.h"
+#include "RoomScene.h"
 
 namespace sala
 {
@@ -41,7 +41,7 @@ public:
         repaint();
     }
 
-    void setScene (const Scene& s)
+    void setScene (const RoomScene& s)
     {
         scene = s;
         const double rt = scene.midRt60();
@@ -223,7 +223,7 @@ private:
         }
     }
 
-    Scene scene;
+    RoomScene scene;
     double span = 1.0, topDb = 6.0;
     juce::Rectangle<float> plot;
     std::vector<std::pair<double, float>> playheads;
@@ -249,7 +249,7 @@ public:
         repaint();
     }
 
-    void setScene (const Scene& s)
+    void setScene (const RoomScene& s)
     {
         rt60 = s.rt60;
         frozen = s.p.freeze;

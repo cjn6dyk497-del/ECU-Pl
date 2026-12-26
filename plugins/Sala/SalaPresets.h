@@ -1,7 +1,9 @@
 #pragma once
 
 #include "../../common/plugin/Presets.h"
-#include "SalaParams.h"
+#include "ArenasA.h"
+#include "ArenasB.h"
+#include "SalaDef.h"
 
 // Presets de fábrica da Sala. O primeiro é o próprio padrão do plugin.
 namespace sala
@@ -22,7 +24,7 @@ inline const std::vector<FactoryPreset>& factoryPresets()
 
         const char* c = "Small rooms";
         add (c, "Empty Room", 8, 12, 4, plaster, wood, plaster, {});
-        add (c, "Living Room", 4.6f, 6.2f, 2.7f, plaster, carpet, plaster, { { "sourcey", 0.2f }, { "listenery", 0.75f }, { "mix", 28 } });
+        add (c, "Living Room", 4.6f, 6.2f, 2.7f, plaster, carpet, plaster, { { "sourcex", 0.54f }, { "sourcey", 0.2f }, { "listenerx", 0.37f }, { "listenery", 0.6f }, { "mix", 28 } });
         add (c, "Tiled Bathroom", 2.2f, 3.1f, 2.5f, tile, tile, plaster, { { "decay", 40 }, { "sourcex", 0.35f }, { "listenerx", 0.62f }, { "lowcut", 150 }, { "mix", 26 } });
         add (c, "Garage", 5.8f, 6.4f, 2.6f, concrete, concrete, wood, { { "decay", 55 }, { "sourcex", 0.3f }, { "mix", 26 } });
         add (c, "Hallway", 2, 16, 2.8f, plaster, tile, plaster, { { "sourcey", 0.08f }, { "listenery", 0.85f }, { "diffusion", 45 }, { "mix", 32 } });
@@ -46,7 +48,7 @@ inline const std::vector<FactoryPreset>& factoryPresets()
 
         c = "Unusual spaces";
         add (c, "Empty Swimming Pool", 12, 25, 3.2f, tile, tile, glass, { { "decay", 80 }, { "diffusion", 40 }, { "sourcey", 0.15f }, { "listenery", 0.65f }, { "mix", 30 } });
-        add (c, "Greenhouse", 6, 14, 4, glass, brick, glass, { { "damping", 30 }, { "sourcex", 0.35f }, { "mix", 28 } });
+        add (c, "Greenhouse", 6, 14, 4, glass, brick, glass, { { "damping", 30 }, { "sourcex", 0.4f }, { "listenerx", 0.62f }, { "mix", 28 } });
         add (c, "Water Tank", 5, 5, 9, concrete, concrete, concrete, { { "decay", 110 }, { "diffusion", 25 }, { "motion", 45 }, { "lowcut", 140 }, { "mix", 30 } });
         add (c, "Road Tunnel", 9, 60, 5.5f, concrete, concrete, concrete, { { "sourcey", 0.05f }, { "listenery", 0.6f }, { "diffusion", 30 }, { "decay", 85 }, { "damping", 65 }, { "mix", 30 } });
         add (c, "Wooden Wardrobe", 2, 2, 2.2f, wood, wood, wood, { { "decay", 45 }, { "sourcex", 0.4f }, { "listenerx", 0.6f }, { "diffusion", 90 }, { "mix", 35 } });
@@ -60,7 +62,7 @@ inline const std::vector<FactoryPreset>& factoryPresets()
         c = "Guitar";
         add (c, "Clean Guitar Club", 9, 14, 3.6f, brick, wood, curtain, { { "sourcex", 0.32f }, { "sourcey", 0.12f }, { "listenerx", 0.58f }, { "highcut", 9000 }, { "mix", 26 } });
         add (c, "Solo Stage", 16, 24, 9, curtain, wood, plaster, { { "decay", 160 }, { "predelay", 15 }, { "delayon", 1 }, { "delaysync", 3 }, { "feedback", 32 }, { "delaytone", 4.5f }, { "delaylevel", -9 }, { "mix", 28 } });
-        add (c, "Acoustic Parlour", 5.4f, 7.2f, 3.4f, wood, wood, plaster, { { "decay", 80 }, { "sourcex", 0.42f }, { "listenery", 0.6f }, { "mix", 24 } });
+        add (c, "Acoustic Parlour", 5.4f, 7.2f, 3.4f, wood, wood, plaster, { { "decay", 80 }, { "sourcex", 0.42f }, { "listenerx", 0.6f }, { "listenery", 0.6f }, { "mix", 24 } });
 
         c = "Drums";
         add (c, "Big Drum Room", 9, 12, 5.5f, brick, wood, wood, { { "decay", 50 }, { "early", 3 }, { "sourcey", 0.3f }, { "listenery", 0.85f }, { "damping", 42 }, { "mix", 30 } });
@@ -89,5 +91,103 @@ inline const FactoryPreset* findPreset (const juce::String& name)
         if (name == utf8 (p.name))
             return &p;
     return nullptr;
+}
+//==============================================================================
+// Cenários, na ordem em que aparecem.
+inline const std::vector<Arena>& allArenas()
+{
+    static const auto list = [] {
+        auto all = arenasA();
+        all.insert (all.end(), arenasB().begin(), arenasB().end());
+        return all;
+    }();
+    return list;
+}
+
+inline const juce::Identifier arenaProperty { "arena" };
+
+// Ao ar livre o teto é céu: o material muda o som, mas não aparece.
+inline constexpr const char* openSkyHint = "Open sky: heard, not seen";
+inline bool hasOpenSky (const Arena& arena) { return juce::String (arena.key) == "ice"; }
+
+inline int findArena (const juce::String& key)
+{
+    const auto& list = allArenas();
+    for (std::size_t i = 0; i < list.size(); ++i)
+        if (key == list[i].key)
+            return static_cast<int> (i);
+    return -1;
+}
+
+// O cenário mais parecido com cada preset.
+inline const char* arenaKeyFor (const juce::String& preset)
+{
+    static const std::vector<std::pair<const char*, const char*>> table {
+        { "Empty Room", "studio" },
+        { "Living Room", "livingroom" },
+        { "Tiled Bathroom", "bathroom" },
+        { "Garage", "warehouse" },
+        { "Hallway", "tunnel" },
+        { "Dry Vocal Booth", "booth" },
+        { "Tracking Room", "studio" },
+        { "Control Room", "studio" },
+        { "Bright Stone Room", "chapel" },
+        { "Chamber Hall", "concerthall" },
+        { "Concert Hall", "concerthall" },
+        { "Velvet Theatre", "concerthall" },
+        { "School Gym", "warehouse" },
+        { "Village Chapel", "chapel" },
+        { "Stone Cathedral", "cathedral" },
+        { "Crypt", "cave" },
+        { "Empty Swimming Pool", "pool" },
+        { "Greenhouse", "greenhouse" },
+        { "Water Tank", "pool" },
+        { "Road Tunnel", "tunnel" },
+        { "Wooden Wardrobe", "booth" },
+        { "Lead Vocal Plate", "studio" },
+        { "Intimate Ballad", "club" },
+        { "Vocal Slap", "studio" },
+        { "Backing Choir Hall", "cathedral" },
+        { "Clean Guitar Club", "club" },
+        { "Solo Stage", "concerthall" },
+        { "Acoustic Parlour", "livingroom" },
+        { "Big Drum Room", "warehouse" },
+        { "Snare Ambience", "studio" },
+        { "Warehouse Kit", "warehouse" },
+        { "Quarter Ping-pong", "club" },
+        { "Dotted Eighth Echoes", "concerthall" },
+        { "Echoes Down The Hall", "tunnel" },
+        { "Doubling Eighths", "booth" },
+        { "Frozen Lake", "ice" },
+        { "Endless Pad", "ice" },
+        { "Dub Cave", "cave" },
+        { "Pocket Radio Closet", "booth" },
+    };
+    for (const auto& row : table)
+        if (preset == utf8 (row.first))
+            return row.second;
+    return table.front().second;
+}
+
+// Cenário guardado no projeto; sem ele, o do preset salvo.
+inline int currentArena (const juce::AudioProcessorValueTreeState& state)
+{
+    const int saved = findArena (state.state.getProperty (arenaProperty).toString());
+    return saved >= 0 ? saved : juce::jmax (0, findArena (arenaKeyFor (state.state.getProperty (presets::nameProperty).toString())));
+}
+
+// Valores com que um preset deixa a sala, sem mexer em nada.
+inline Params paramsOf (const FactoryPreset& preset)
+{
+    std::vector<float> values;
+    for (const auto& s : SalaDef::specs())
+    {
+        float v = s.defaultValue;
+        for (const auto& [key, value] : preset.values)
+            if (juce::String (key) == s.id)
+                v = value;
+        values.push_back (v);
+    }
+    return SalaDef::toParams (values, 120.0);
 }
 } // namespace sala

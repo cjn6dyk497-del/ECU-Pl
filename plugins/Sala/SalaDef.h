@@ -21,7 +21,8 @@ struct SalaDef
             { "ceiling", "Ceiling Material", "Ceiling", 0, sala::numMaterials - 1, 1, sala::plaster, 0, "", false, materials },
             { "sourcex", "Source X", "Source X", 0.0f, 1.0f, 0.001f, 0.5f, 3, "" },
             { "sourcey", "Source Y", "Source Y", 0.0f, 1.0f, 0.001f, 0.25f, 3, "" },
-            { "listenerx", "Listener X", "Listener X", 0.0f, 1.0f, 0.001f, 0.5f, 3, "" },
+            // Um pouco para o lado: na cena, o ouvinte não tapa a caixa.
+            { "listenerx", "Listener X", "Listener X", 0.0f, 1.0f, 0.001f, 0.42f, 3, "" },
             { "listenery", "Listener Y", "Listener Y", 0.0f, 1.0f, 0.001f, 0.7f, 3, "" },
             { "decay", "Decay", "Decay", 25.0f, 400.0f, 1.0f, 100.0f, 0, " %", true },
             { "damping", "Damping", "Damping", 0.0f, 100.0f, 1.0f, 50.0f, 0, " %" },
