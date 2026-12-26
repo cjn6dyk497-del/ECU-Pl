@@ -10,7 +10,7 @@ namespace
 {
 constexpr int W = Rig2Editor::logicalWidth, H = Rig2Editor::logicalHeight;
 constexpr int headerH = 50, sceneH = 454, stripH = 56, deckH = H - headerH - sceneH - stripH;
-enum Page { compPage = 0, pedalPage, ampPage, cabPage, roomPage };
+enum Page { compPage = 0, pedalPage, ampPage, cabPage, roomPage, boardPage };
 
 const juce::Identifier pageProperty { "page" };
 const juce::Identifier hintProperty { "hintSeen" };
@@ -19,23 +19,67 @@ constexpr std::array<const char*, 5> headHints { "Warm, mid-forward", "Big, brig
 constexpr std::array<const char*, 5> cabHints { "Closed, full mids", "Closed, deep lows", "Open and airy", "Small and woody", "Fast and bright" };
 constexpr std::array<const char*, 4> micHints { "Punchy, up front", "Dark and smooth", "Detailed", "Warm and open" };
 
-int pedalOf (int unit) // unidade da cadeia -> pedal da foto (-1: não é pedal)
+const juce::StringArray& voicingsOf (int unit)
+{
+    static const auto lists = [] {
+        std::array<juce::StringArray, rig2::numUnits> out;
+        for (std::size_t u = 0; u < out.size(); ++u)
+            if (const auto& spec = rig2::unitInfo()[u].specs->front(); juce::String (spec.id) == "mode")
+                out[u] = spec.choiceList();
+        return out;
+    }();
+    return lists[static_cast<std::size_t> (unit)];
+}
+
+// Uma frase para cada versão, na mesma ordem da lista.
+const char* voicingHint (int unit, int mode)
+{
+    static const std::map<int, std::array<const char*, 6>> hints {
+        { rig2::comp, { "Slow and musical", "Fast, grabs every note", "Squash and sustain", "Gentle tube glue", "Only stops the peaks", "" } },
+        { rig2::fuzz, { "Aggressive, cuts through", "Round and warm", "Octave up, ripped", "Huge, endless sustain", "Chokes when you stop", "Thin and nasal, 1960s" } },
+        { rig2::drive, { "Almost transparent", "Mid push, singing", "More gain, thicker", "Drive with clean behind", "Small amp turned up", "Clean volume push" } },
+        { rig2::doubler, { "Studio double", "Wider and looser", "Moves like a chorus", "Very close, subtle", "Two sloppy players", "Second one comes late" } },
+        { rig2::echo, { "Warm, gets darker", "Dark and soft", "Clean repeats", "Jumps left and right", "Three tape heads", "Plays backwards" } },
+        { rig2::spring, { "Short and bright", "Classic tank", "Long and dark", "Big splashy drip", "Deep and slow", "Loose, rattling tank" } },
+        { rig2::dist, { "Tight and direct", "Sharp, cuts the mix", "Thick lows, soft top", "Low and high, no mids", "Amp on ten", "Wave folds, metallic" } },
+        { rig2::mod, { "Two voices, wide", "Thick, string machine", "Jet sweep", "Swirling notches", "Pitch wobble", "Spinning speaker" } },
+        { rig2::trem, { "Soft old amp pulse", "Dirty tube pulse", "Lows and highs swap", "On and off", "Left to right", "Swells, then cuts" } },
+        { rig2::wah, { "Opens when you dig in", "Closes when you dig in", "Moves by itself", "Parked wah", "Says vowels", "Synth bass filter" } },
+        { rig2::octave, { "One octave down", "One and two down", "Old fuzz octave up", "Down and up, chords ok", "A fifth up, chords ok", "Twelve-string" } },
+        { rig2::ambience, { "Dense and bright", "Big and smooth", "Tail climbs an octave", "Notes fade in, no pick", "Full, then cuts", "Almost never ends" } },
+    };
+    const auto it = hints.find (unit);
+    return it != hints.end() ? it->second[static_cast<std::size_t> (juce::jlimit (0, 5, mode))] : "";
+}
+
+const art::Piece* pieceOf (int unit)
+{
+    const juce::String key (rig2::unitInfo()[static_cast<std::size_t> (unit)].key);
+    for (const auto& p : art::pedalPieces)
+        if (key == p.key)
+            return &p;
+    return nullptr;
+}
+
+// Cor das letras impressas em cada pedal.
+juce::Colour inkOf (int unit)
 {
     switch (unit)
     {
-        case rig2::fuzz: return 0;
-        case rig2::drive: return 1;
-        case rig2::doubler: return 2;
-        case rig2::echo: return 3;
-        case rig2::spring: return 4;
-        default: return -1;
+        case rig2::fuzz: return juce::Colour (0xff1c130a);
+        case rig2::doubler: return juce::Colour (0xffe4eee6);
+        case rig2::echo: return juce::Colour (0xff2c2118);
+        case rig2::spring: return juce::Colour (0xfff6ead6);
+        case rig2::trem: return juce::Colour (0xff10201a);
+        case rig2::octave: return juce::Colour (0xff17161a);
+        case rig2::ambience: return juce::Colour (0xff0c1c2c);
+        case rig2::mod: return juce::Colour (0xffeef2f6);
+        default: return juce::Colour (0xfff0e6cf);
     }
 }
-int unitOfPedal (int pedal)
-{
-    static constexpr int units[] { rig2::fuzz, rig2::drive, rig2::doubler, rig2::echo, rig2::spring };
-    return units[pedal];
-}
+
+// Quantos parâmetros vêm antes dos botões: a versão e, em alguns, o andamento.
+std::size_t knobsStart (int unit) { return juce::String ((*rig2::unitInfo()[static_cast<std::size_t> (unit)].specs)[1].id) == "sync" ? 2 : 1; }
 int pageOf (int unit) { return unit == rig2::comp ? compPage : (unit == rig2::amp ? ampPage : pedalPage); }
 
 void brushed (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour top, juce::Colour bottom)
@@ -107,15 +151,16 @@ struct Stage
     int place = 0, head = 0, cab = 0, mic = 0;
     float position = 0.3f, distance = 4.0f;
     bool cabOn = true, ampOn = true, compOn = false;
-    std::array<bool, 5> pedals {};
+    rig2::Chain board; // os pedais montados, na ordem do sinal
+    std::array<bool, rig2::numUnits> lit {};
 
     bool operator== (const Stage& o) const
     {
         return place == o.place && head == o.head && cab == o.cab && mic == o.mic && position == o.position && distance == o.distance
-               && cabOn == o.cabOn && ampOn == o.ampOn && compOn == o.compOn && pedals == o.pedals;
+               && cabOn == o.cabOn && ampOn == o.ampOn && compOn == o.compOn && board == o.board && lit == o.lit;
     }
 
-    static Stage read (const juce::AudioProcessorValueTreeState& s)
+    static Stage read (const juce::AudioProcessorValueTreeState& s, const rig2::Chain& chain)
     {
         Stage t;
         t.place = choiceOf (s, "room_place");
@@ -127,8 +172,12 @@ struct Stage
         t.cabOn = isOn (s, "amp_cabon");
         t.ampOn = isOn (s, "amp_on");
         t.compOn = isOn (s, "punho_on");
-        for (int p = 0; p < 5; ++p)
-            t.pedals[static_cast<std::size_t> (p)] = isOn (s, rig2::onId (unitOfPedal (p)));
+        for (int u : chain)
+            if (rig2::isPedal (u))
+            {
+                t.board.push_back (u);
+                t.lit[static_cast<std::size_t> (u)] = isOn (s, rig2::onId (u));
+            }
         return t;
     }
 };
@@ -169,6 +218,36 @@ MicPose micPose (const art::SceneInfo& info, const Stage& t)
     return pose;
 }
 
+// A pedaleira da foto tem oito lugares; menos pedais ficam no meio.
+int firstSlot (int pedals) { return (rig2::maxPedals - pedals) / 2; }
+
+// O recorte de um lugar na foto, entre as duas divisas (que seguem a perspectiva).
+juce::Path slotShape (const art::Board& b, int slot)
+{
+    const float top = b.region.y, bottom = b.region.y + b.region.h;
+    const auto edge = [&] (int i, float y) {
+        const auto& front = b.edges[static_cast<std::size_t> (2 * i)];
+        const auto& back = b.edges[static_cast<std::size_t> (2 * i + 1)];
+        return juce::Point<float> (front.x + (back.x - front.x) * (y - front.y) / (back.y - front.y), y);
+    };
+    juce::Path p;
+    p.startNewSubPath (edge (slot, top));
+    p.lineTo (edge (slot + 1, top));
+    p.lineTo (edge (slot + 1, bottom));
+    p.lineTo (edge (slot, bottom));
+    p.closeSubPath();
+    return p;
+}
+
+// Onde clicar: o corpo do pedal naquele lugar.
+juce::Rectangle<float> slotArea (const art::Board& b, int slot)
+{
+    const auto i = static_cast<std::size_t> (2 * slot);
+    const auto &front = b.feet[i], &back = b.feet[i + 1];
+    const float w = std::abs (b.edges[i + 2].x - b.edges[i].x) * 0.94f;
+    return juce::Rectangle<float> (w, front.y - back.y + 6.0f).withCentre ({ 0.5f * (front.x + back.x), 0.5f * (front.y + back.y) });
+}
+
 void paintStage (juce::Graphics& g, art::Store& store, const Stage& t)
 {
     const auto* info = sceneOf (t.place);
@@ -191,9 +270,26 @@ void paintStage (juce::Graphics& g, art::Store& store, const Stage& t)
     };
     if (! t.compOn)
         patch (key + "_rack_off", info->rackOff, art::rect (info->rackOff));
-    for (std::size_t p = 0; p < 5; ++p)
-        if (! t.pedals[p])
-            patch (key + "_pedais_off", info->pedalsOff, art::rect (info->pedals[p]));
+    for (int i = 0; i < static_cast<int> (t.board.size()); ++i)
+    {
+        const int unit = t.board[static_cast<std::size_t> (i)], slot = firstSlot (static_cast<int> (t.board.size())) + i;
+        juce::Graphics::ScopedSaveState saved (g);
+        g.reduceClipRegion (slotShape (info->board, slot));
+        sharp (g);
+        g.drawImage (store.photo (key + "_placa_" + rig2::unitInfo()[static_cast<std::size_t> (unit)].key), art::rect (info->board.region));
+        if (! t.lit[static_cast<std::size_t> (unit)])
+        {
+            const auto* piece = pieceOf (unit);
+            const auto s = static_cast<std::size_t> (2 * slot);
+            const auto& at = info->board.lights[s + (piece != nullptr && piece->width > 0.11f ? 1 : 0)];
+            const float metre = std::abs (info->board.edges[s + 2].x - info->board.edges[s].x) / 0.110f;
+            const auto lamp = juce::Rectangle<float> (0.0115f * metre, 0.0095f * metre).withCentre (juce::Point<float> (at.x, at.y));
+            g.setColour (juce::Colour (0xff8d8780)); // aro de metal
+            g.fillEllipse (lamp);
+            g.setColour (juce::Colour (0xff4d1f1b)); // lente vermelha apagada
+            g.fillEllipse (lamp.reduced (0.0017f * metre));
+        }
+    }
 
     const auto layer = [&] (const juce::String& name, juce::Rectangle<float> to, float shade) {
         const auto& image = store.cutout (name);
@@ -245,11 +341,12 @@ public:
     Chain (Rig2Processor& p, const Look& l) : processor (p), look (l) { setTitle ("Signal chain"); }
 
     std::function<void (int unit, bool cabHalf)> onPick; // unit = numUnits: a sala
+    std::function<void()> onAdd;
     int page = ampPage, focus = -1;
 
     void refresh()
     {
-        const auto now = processor.getOrder();
+        const auto now = processor.getChain();
         std::array<bool, rig2::numUnits + 1> lights {};
         for (int u = 0; u < rig2::numUnits; ++u)
             lights[static_cast<std::size_t> (u)] = isOn (processor.state, rig2::onId (u));
@@ -270,9 +367,10 @@ public:
         g.drawLine (0.0f, mid + 1.5f, static_cast<float> (getWidth()), mid + 1.5f, 5.0f);
         g.setColour (look.accent.withAlpha (0.75f));
         g.drawLine (0.0f, mid, static_cast<float> (getWidth()), mid, 2.0f);
-        for (int i = 0; i < rig2::numUnits; ++i)
+        for (int i = 0; i < size(); ++i)
             if (order[static_cast<std::size_t> (i)] != dragging)
                 paintUnit (g, order[static_cast<std::size_t> (i)], slot (i));
+        paintPlus (g);
         paintUnit (g, rig2::numUnits, roomSlot());
         if (dragging >= 0)
             paintUnit (g, dragging, slot (indexOf (dragging)).withX (dragX - grab).constrainedWithin (getLocalBounds().toFloat()));
@@ -281,6 +379,8 @@ public:
     juce::String getTooltip() override
     {
         const auto hit = at (getMouseXYRelative().toFloat());
+        if (hit.unit == plus)
+            return "Add or remove pedals";
         if (hit.unit < 0)
             return {};
         if (hit.light)
@@ -293,8 +393,8 @@ public:
     void mouseMove (const juce::MouseEvent& e) override
     {
         const auto hit = at (e.position);
-        setMouseCursor (hit.unit >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
-        const int id = hit.unit * 4 + (hit.cab ? 1 : 0) + (hit.light ? 2 : 0);
+        setMouseCursor (hit.unit != -1 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        const int id = hit.unit == plus ? plusHover : hit.unit * 4 + (hit.cab ? 1 : 0) + (hit.light ? 2 : 0);
         if (id != hover)
         {
             hover = id;
@@ -321,7 +421,7 @@ public:
         const float centre = dragX - grab + 0.5f * widthOf (dragging);
         for (int i = indexOf (dragging); i > 0 && centre < slot (i - 1).getCentreX(); i = indexOf (dragging))
             std::swap (order[static_cast<std::size_t> (i)], order[static_cast<std::size_t> (i - 1)]);
-        for (int i = indexOf (dragging); i < rig2::numUnits - 1 && centre > slot (i + 1).getCentreX(); i = indexOf (dragging))
+        for (int i = indexOf (dragging); i < size() - 1 && centre > slot (i + 1).getCentreX(); i = indexOf (dragging))
             std::swap (order[static_cast<std::size_t> (i)], order[static_cast<std::size_t> (i + 1)]);
         repaint();
     }
@@ -329,9 +429,14 @@ public:
     {
         if (dragging >= 0)
         {
-            processor.setOrder (order);
+            processor.setChain (order);
             dragging = -1;
             repaint();
+        }
+        else if (pressed.unit == plus)
+        {
+            if (onAdd != nullptr)
+                onAdd();
         }
         else if (pressed.unit >= 0)
         {
@@ -344,36 +449,65 @@ public:
         pressed = {};
     }
 
-    juce::Rectangle<float> areaOf (int unit) const { return unit == rig2::numUnits ? roomSlot() : slot (indexOf (unit)); } // testes
+    juce::Rectangle<float> areaOf (int unit) const { return unit == rig2::numUnits ? roomSlot() : (rig2::contains (order, unit) ? slot (indexOf (unit)) : juce::Rectangle<float>()); } // testes
 
 private:
     struct Hit { int unit = -1; bool cab = false, light = false; };
-    static constexpr float gap = 9.0f, single = 100.0f, wide = 212.0f, lightW = 25.0f, half = 96.0f;
+    static constexpr int plus = -2, plusHover = 999;
+    static constexpr float gap = 6.0f, plusW = 32.0f, roomPart = 1.38f, ampPart = 2.12f;
 
-    static float widthOf (int unit) { return unit == rig2::amp ? wide : single; }
+    int size() const { return static_cast<int> (order.size()); }
+    // Quanto mais pedais, mais estreitas as peças; abaixo de um tamanho, só o nome.
+    float single() const
+    {
+        const float parts = static_cast<float> (size() - 1) + ampPart + roomPart, gaps = gap * static_cast<float> (size() + 1);
+        return juce::jmin (104.0f, (static_cast<float> (getWidth()) - 12.0f - plusW - gaps) / parts);
+    }
+    bool compact() const { return single() < 88.0f; }
+    float lightW() const { return compact() ? 19.0f : 25.0f; }
+    float widthOf (int unit) const { return single() * (unit == rig2::amp ? ampPart : 1.0f); }
+    juce::Rectangle<float> cell (float x, float w) const { return { x, 6.0f, w, static_cast<float> (getHeight()) - 12.0f }; }
     juce::Rectangle<float> slot (int index) const
     {
         float x = 6.0f;
         for (int i = 0; i < index; ++i)
             x += widthOf (order[static_cast<std::size_t> (i)]) + gap;
-        return { x, 6.0f, widthOf (order[static_cast<std::size_t> (index)]), static_cast<float> (getHeight()) - 12.0f };
+        return cell (x, widthOf (order[static_cast<std::size_t> (index)]));
     }
-    juce::Rectangle<float> roomSlot() const { return { 6.0f + 6 * single + wide + 7 * gap, 6.0f, 150.0f, static_cast<float> (getHeight()) - 12.0f }; }
+    juce::Rectangle<float> plusSlot() const { return cell (slot (size() - 1).getRight() + gap, plusW); }
+    juce::Rectangle<float> roomSlot() const { return cell (plusSlot().getRight() + gap, single() * roomPart); }
     int indexOf (int unit) const { return static_cast<int> (std::find (order.begin(), order.end(), unit) - order.begin()); }
 
     Hit at (juce::Point<float> p) const
     {
+        if (plusSlot().contains (p))
+            return { plus, false, false };
         for (int u = 0; u <= rig2::numUnits; ++u)
         {
             const auto r = areaOf (u);
             if (r.contains (p))
-                return { u, u == rig2::amp && p.x > r.getX() + half + 4.0f, p.x < r.getX() + lightW };
+                return { u, u == rig2::amp && p.x > r.getCentreX(), p.x < r.getX() + lightW() };
         }
         return {};
     }
 
+    void paintPlus (juce::Graphics& g)
+    {
+        const auto r = plusSlot();
+        const bool chosen = page == boardPage, over = hover == plusHover;
+        const float corner = look.corner (r.getHeight());
+        g.setColour (juce::Colour (0xff171412).interpolatedWith (look.accent, chosen ? 0.34f : (over ? 0.2f : 0.0f)));
+        g.fillRoundedRectangle (r, corner);
+        g.setColour (look.accent.withAlpha (chosen || over ? 1.0f : 0.65f));
+        g.drawRoundedRectangle (r.reduced (0.5f), corner, chosen ? 1.8f : 1.2f);
+        const auto c = r.getCentre();
+        g.drawLine (c.x - 6.0f, c.y, c.x + 6.0f, c.y, 2.2f);
+        g.drawLine (c.x, c.y - 6.0f, c.x, c.y + 6.0f, 2.2f);
+    }
+
     void paintUnit (juce::Graphics& g, int unit, juce::Rectangle<float> r)
     {
+        const bool small = compact();
         const bool lit = on[static_cast<std::size_t> (unit)], room = unit == rig2::numUnits;
         const auto name = [&] { return room ? juce::String ("Room") : (unit == rig2::amp ? juce::String (rig2::headNames[static_cast<std::size_t> (choiceOf (processor.state, "amp_head"))]) : utf8 (rig2::unitInfo()[static_cast<std::size_t> (unit)].name)); }();
         const auto role = room ? juce::String (rig2::places()[static_cast<std::size_t> (choiceOf (processor.state, "room_place"))].name)
@@ -387,10 +521,10 @@ private:
             g.fillRoundedRectangle (b, corner);
             g.setColour (chosen ? look.accent.brighter (0.2f) : juce::Colours::white.withAlpha (over ? 0.5f : 0.18f));
             g.drawRoundedRectangle (b.reduced (0.5f), corner, chosen ? 1.8f : 1.0f);
-            auto text = b.reduced (light ? 0.0f : 9.0f, 5.0f).withTrimmedRight (light ? 5.0f : 0.0f);
+            auto text = b.reduced (light ? 0.0f : (small ? 6.0f : 9.0f), 5.0f).withTrimmedRight (light ? 5.0f : 0.0f);
             if (light)
             {
-                const auto dot = juce::Rectangle<float> (9.0f, 9.0f).withCentre ({ b.getX() + 13.0f, b.getCentreY() });
+                const auto dot = juce::Rectangle<float> (small ? 7.0f : 9.0f, small ? 7.0f : 9.0f).withCentre ({ b.getX() + 0.52f * lightW(), b.getCentreY() });
                 if (lit)
                 {
                     g.setColour (juce::Colour (0xffff4a2a).withAlpha (0.35f));
@@ -400,30 +534,35 @@ private:
                 g.fillEllipse (dot);
                 g.setColour (juce::Colours::black.withAlpha (0.5f));
                 g.drawEllipse (dot, 1.0f);
-                text = text.withTrimmedLeft (lightW);
+                text = text.withTrimmedLeft (lightW());
             }
             g.setColour (juce::Colours::white.withAlpha (lit ? 1.0f : 0.62f));
-            g.setFont (words (14.0f));
+            g.setFont (words (small ? 12.5f : 14.0f));
+            if (small)
+            {
+                g.drawFittedText (title, text.toNearestInt(), juce::Justification::centredLeft, 2, 0.75f);
+                return;
+            }
             g.drawFittedText (title, text.withHeight (18.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
             g.setColour (juce::Colours::white.withAlpha (lit ? 0.75f : 0.48f));
             g.setFont (words (11.0f, false));
             g.drawFittedText (sub, text.withTop (text.getBottom() - 15.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.7f);
         };
-        const int over = hover >= 0 ? hover / 4 : -1;
+        const int over = hover >= 0 && hover != plusHover ? hover / 4 : -1;
         if (unit != rig2::amp)
         {
             const bool chosen = room ? page == roomPage : (unit == rig2::comp ? page == compPage : page == pedalPage && focus == unit);
             part (r, chosen, over == unit, name, role, true);
             return;
         }
-        part (r.withWidth (half + 6.0f), page == ampPage, over == unit && (hover % 2) == 0, name, role, true);
-        part (r.withTrimmedLeft (half + 9.0f), page == cabPage, over == unit && (hover % 2) == 1,
+        part (r.withWidth (0.5f * (r.getWidth() - 3.0f)), page == ampPage, over == unit && (hover % 2) == 0, name, role, true);
+        part (r.withTrimmedLeft (0.5f * (r.getWidth() + 3.0f)), page == cabPage, over == unit && (hover % 2) == 1,
               rig2::cabNames[static_cast<std::size_t> (choiceOf (processor.state, "amp_cab"))], juce::String (rig2::micNames[static_cast<std::size_t> (choiceOf (processor.state, "amp_mic"))]) + " mic", false);
     }
 
     Rig2Processor& processor;
     const Look& look;
-    rig2::Order order = rig2::defaultOrder();
+    rig2::Chain order = rig2::defaultChain();
     std::array<bool, rig2::numUnits + 1> on {};
     Hit pressed;
     int hover = -4, dragging = -1;
@@ -602,6 +741,35 @@ juce::String rig2::ui::tipFor (const juce::String& id)
         { "mola_tone", "Brightness" },
         { "mola_drip", "The splash of the springs" },
         { "mola_output", "Level of the pedal" },
+        { "coice_drive", "Amount of distortion" },
+        { "coice_body", "Low end" },
+        { "coice_tone", "Brightness" },
+        { "coice_level", "Level of the pedal" },
+        { "onda_rate", "How fast it moves" },
+        { "onda_depth", "How far it moves" },
+        { "onda_feedback", "Stronger colour in Chorus, Flanger and Phaser" },
+        { "onda_tone", "Brightness of the effect" },
+        { "onda_mix", "Amount of the effect" },
+        { "onda_output", "Level of the pedal" },
+        { "pulso_rate", "Speed of the pulse, when Sync is Free" },
+        { "pulso_depth", "How deep the volume drops" },
+        { "pulso_shape", "From round to square. In Chopper and Ramp, how short it is" },
+        { "pulso_level", "Level of the pedal" },
+        { "goela_sens", "How easily your picking moves the filter. In Auto, the speed" },
+        { "goela_range", "Where the filter starts, from low to high" },
+        { "goela_peak", "How sharp and vocal it is" },
+        { "goela_mix", "Mixes the untouched sound back in" },
+        { "goela_level", "Level of the pedal" },
+        { "oitava_voice", "Level of the new notes" },
+        { "oitava_dry", "Level of your guitar" },
+        { "oitava_tone", "Brightness of the new notes" },
+        { "oitava_level", "Level of the pedal" },
+        { "nuvem_mix", "Amount of reverb" },
+        { "nuvem_decay", "How long it lasts" },
+        { "nuvem_tone", "Brightness of the tail" },
+        { "nuvem_mod", "Slow movement in the tail" },
+        { "nuvem_pre", "Silence before the reverb starts" },
+        { "nuvem_output", "Level of the pedal" },
     };
     const auto it = tips.find (id);
     jassert (it != tips.end());
@@ -643,12 +811,15 @@ public:
                 show (unit == rig2::amp && cabHalf ? static_cast<int> (cabPage) : pageOf (unit), unit);
         };
 
+        chain.onAdd = [this] { show (boardPage, -1); };
+
         buildHeader();
         for (auto* k : { &inputKnob, &gateKnob, &outputKnob })
             addAndMakeVisible (*k);
 
-        page = juce::jlimit (0, 4, static_cast<int> (state.state.getProperty (pageProperty, static_cast<int> (ampPage))));
-        focus = page == pedalPage ? static_cast<int> (rig2::drive) : -1;
+        page = juce::jlimit (0, 5, static_cast<int> (state.state.getProperty (pageProperty, static_cast<int> (ampPage))));
+        focus = -1;
+        keepFocus();
         setSize (W, H);
         poll (0.0);
     }
@@ -657,7 +828,8 @@ public:
 
     void poll (double seconds)
     {
-        const auto now = Stage::read (state);
+        const auto now = Stage::read (state, processor.getChain());
+        keepFocus();
         const auto discrete = discreteValues();
         const bool newSkin = loadSkin (state) != look.skinIndex || first;
         // Trocas grandes esperam o botão do mouse subir: ninguém perde o controle que está segurando.
@@ -709,10 +881,26 @@ public:
         outLevel = out;
     }
 
+    // Na página dos pedais sempre há um escolhido, e ele está na pedaleira.
+    void keepFocus()
+    {
+        const auto now = processor.getChain();
+        if (page != pedalPage)
+            focus = -1;
+        else if (focus < 0 || ! rig2::contains (now, focus))
+        {
+            focus = -1;
+            for (int u : now)
+                if (rig2::isPedal (u) && (focus < 0 || (isOn (state, rig2::onId (u)) && ! isOn (state, rig2::onId (focus)))))
+                    focus = u;
+        }
+    }
+
     void show (int newPage, int unit)
     {
         page = newPage;
         focus = page == pedalPage ? unit : -1;
+        keepFocus();
         state.state.setProperty (pageProperty, page, nullptr);
         state.state.setProperty (hintProperty, true, nullptr);
         stageView.repaint();
@@ -798,7 +986,7 @@ private:
     void load (int index)
     {
         const auto& list = rig2::factoryPresets();
-        rig2::applyPreset (state, list[static_cast<std::size_t> (index)], [this] (const juce::String& order) { processor.setOrder (Rig2Processor::orderFromString (order)); });
+        rig2::applyPreset (state, list[static_cast<std::size_t> (index)], [this] (const juce::String& order) { processor.setChain (Rig2Processor::chainFromString (order)); });
     }
     void stepPreset (int d)
     {
@@ -849,12 +1037,19 @@ private:
                 r = stage.mic == 0 ? r.withHeight (r.getHeight() * 0.42f).withWidth (r.getWidth() * 0.62f) : r.withSizeKeepingCentre (juce::jmax (30.0f, r.getWidth() * 0.5f), r.getHeight());
                 add (juce::String (rig2::micNames[static_cast<std::size_t> (stage.mic)]) + " mic", "Click to choose and move the microphone", r, [this] { show (cabPage, rig2::amp); });
             }
-            add ("Punho compressor", "Click to open the compressor", art::rect (info->rack), [this] { show (compPage, rig2::comp); });
-            for (int p = 0; p < 5; ++p)
+            add ("Grip compressor", "Click to open the compressor", art::rect (info->rack), [this] { show (compPage, rig2::comp); });
+            const int pedals = static_cast<int> (stage.board.size()), first = firstSlot (pedals);
+            for (int slot = 0; slot < rig2::maxPedals; ++slot)
             {
-                const int unit = unitOfPedal (p);
+                const auto area = slotArea (info->board, slot);
+                if (slot < first || slot >= first + pedals)
+                {
+                    add ("Add a pedal", "An empty place on the board. Click to add a pedal", area, [this] { show (boardPage, -1); });
+                    continue;
+                }
+                const int unit = stage.board[static_cast<std::size_t> (slot - first)];
                 const auto& u = rig2::unitInfo()[static_cast<std::size_t> (unit)];
-                add (utf8 (u.name), utf8 (u.name) + ", " + juce::String (u.role).toLowerCase() + ". Click to open", art::rect (info->pedals[static_cast<std::size_t> (p)]).expanded (1.0f, 2.0f), [this, unit] { show (pedalPage, unit); });
+                add (utf8 (u.name), utf8 (u.name) + ", " + juce::String (u.role).toLowerCase() + ". Click to open", area, [this, unit] { show (pedalPage, unit); });
             }
         }
         for (int d : { -1, 1 })
@@ -946,10 +1141,14 @@ private:
     {
         std::vector<int> v;
         for (int u = 0; u < rig2::numUnits; ++u)
+        {
             v.push_back (choiceOf (state, rig2::onId (u)));
-        for (const char* id : { "amp_head", "amp_channel", "amp_cabon", "amp_cab", "amp_mic", "punho_mode", "faisca_mode", "brasa_mode", "dobra_mode", "eco_mode", "eco_sync", "mola_mode", "room_on", "room_place" })
+            if (! voicingsOf (u).isEmpty())
+                v.push_back (choiceOf (state, rig2::paramId (u, "mode")));
+        }
+        for (const char* id : { "amp_head", "amp_channel", "amp_cabon", "amp_cab", "amp_mic", "eco_sync", "pulso_sync", "room_on", "room_place" })
             v.push_back (choiceOf (state, id));
-        for (int u : processor.getOrder())
+        for (int u : processor.getChain())
             v.push_back (u);
         return v;
     }
@@ -1012,6 +1211,7 @@ private:
         {
             case compPage: buildComp(); break;
             case pedalPage: buildPedals(); break;
+            case boardPage: buildBoard(); break;
             case cabPage: buildCab(); break;
             case roomPage: buildRoom(); break;
             default: buildAmp(); break;
@@ -1119,43 +1319,122 @@ private:
         addSpot ("Compressor switch", "Turns the compressor on or off", juce::Rectangle<float> (46.0f, 46.0f).withCentre ({ x0 + (0.245f - 0.150f) * s, middle + 0.024f * s }), [this] { flip ("punho_on"); }).round = true;
 
         const int mode = choiceOf (state, "punho_mode");
-        static constexpr const char* names[] { "Opto", "FET", "Pedal" };
-        static constexpr const char* hints[] { "Slow and musical, for cleans and bass", "Fast, grabs every note", "Squash and long sustain" };
-        for (int i = 0; i < 3; ++i)
-            addOption (names[i], hints[i], { 45 + i * 306, deckH - 62, 296, 46 }, i == mode, [this, i] { choose ("punho_mode", i); });
-        addSwitch ("Compressor", "punho_on", { 45 + 3 * 306, deckH - 62, 270, 46 }, "Turns the compressor on or off");
+        const auto& names = voicingsOf (rig2::comp);
+        for (int i = 0; i < names.size(); ++i)
+            addOption (names[i], voicingHint (rig2::comp, i), { 27 + i * 206, deckH - 62, 198, 46 }, i == mode, [this, i] { choose ("punho_mode", i); });
+        addSwitch ("Compressor", "punho_on", { 27 + 5 * 206, deckH - 62, 196, 46 }, "Turns the compressor on or off");
+    }
+
+    void setBoard (int unit, bool wanted)
+    {
+        auto now = processor.getChain();
+        if (rig2::contains (now, unit) == wanted || (wanted && rig2::numPedals (now) >= rig2::maxPedals))
+            return;
+        if (wanted)
+        {
+            now = rig2::withPedal (now, unit);
+            setValue (state, rig2::onId (unit), 1.0f);
+        }
+        else
+            now.erase (std::find (now.begin(), now.end(), unit));
+        processor.setChain (now);
+    }
+
+    // Menu de um parâmetro de opções, com a explicação ao lado do nome.
+    void showChoices (juce::Component& target, const juce::String& id, const juce::StringArray& names, std::function<juce::String (int)> hint)
+    {
+        juce::PopupMenu menu;
+        for (int i = 0; i < names.size(); ++i)
+        {
+            juce::PopupMenu::Item item (names[i]);
+            item.itemID = i + 1;
+            item.isTicked = i == choiceOf (state, id);
+            item.shortcutKeyDescription = hint (i);
+            menu.addItem (std::move (item));
+        }
+        menu.setLookAndFeel (&lookAndFeel);
+        const juce::Component::SafePointer<Content> safe (this); // fora da captura: o compilador do Windows exige
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target).withParentComponent (this), [safe, id] (int v) {
+            if (auto* self = safe.getComponent(); self != nullptr && v > 0)
+                self->choose (id, v - 1);
+        });
     }
 
     void buildPedals()
     {
-        static constexpr float s = 2000.0f, y0 = 10.0f;
-        float total = 0.0f;
-        for (const auto& p : art::pedalPieces)
-            total += p.width * s;
-        float x = 0.5f * (static_cast<float> (W) - total);
-        for (int unit : processor.getOrder())
+        static constexpr float s = 1900.0f, y0 = 1.0f, overlap = 0.012f * s;
+        rig2::Chain pedals;
+        float total = overlap;
+        for (int u : processor.getChain())
+            if (rig2::isPedal (u) && pieceOf (u) != nullptr)
+            {
+                pedals.push_back (u);
+                total += pieceOf (u)->width * s - overlap;
+            }
+        if (pedals.empty())
         {
-            const int p = pedalOf (unit);
-            if (p < 0)
+            drawings.push_back ([this] (juce::Graphics& g) {
+                g.setColour (look.skinIndex == tweed ? juce::Colour (0xfffff4dc) : palette (look.skinIndex).text);
+                g.setFont (words (18.0f));
+                g.drawText ("The pedalboard is empty", juce::Rectangle<float> (0.0f, 100.0f, static_cast<float> (W), 30.0f), juce::Justification::centred);
+            });
+            auto& o = addOption ("Add pedals", {}, { W / 2 - 90, 146, 180, 42 }, true, [this] { show (boardPage, -1); });
+            o.centred = true;
+            return;
+        }
+
+        // Quando não cabem todos, a vista acompanha o pedal escolhido.
+        const float space = static_cast<float> (W);
+        float x = 0.5f * (space - total);
+        if (total > space - 20.0f)
+        {
+            float before = 0.0f;
+            for (int u : pedals)
+            {
+                if (u == focus)
+                    break;
+                before += pieceOf (u)->width * s - overlap;
+            }
+            const float half = focus >= 0 ? 0.5f * pieceOf (focus)->width * s : 0.0f;
+            x = juce::jlimit (space - total - 46.0f, 46.0f, 0.5f * space - before - half);
+            const auto at = static_cast<int> (std::find (pedals.begin(), pedals.end(), focus) - pedals.begin());
+            for (int d : { -1, 1 })
+            {
+                const int next = at + d;
+                if (next < 0 || next >= static_cast<int> (pedals.size()))
+                    continue;
+                auto& o = addOption (d < 0 ? "Previous pedal" : "Next pedal", {}, { d < 0 ? 6 : W - 38, 110, 32, 70 }, false, [this, unit = pedals[static_cast<std::size_t> (next)]] { focus = unit; });
+                o.text = juce::String::fromUTF8 (d < 0 ? "\xe2\x80\xb9" : "\xe2\x80\xba");
+                o.fontSize = 28.0f;
+                o.centred = true;
+                o.setAlwaysOnTop (true);
+                o.setTooltip (d < 0 ? "Previous pedal" : "Next pedal");
+            }
+        }
+
+        for (int unit : pedals)
+        {
+            const auto& piece = *pieceOf (unit);
+            const float left = x;
+            x += piece.width * s - overlap;
+            if (left + piece.width * s < 30.0f || left > space - 30.0f)
                 continue;
-            const auto& piece = art::pedalPieces[static_cast<std::size_t> (p)];
             const auto& info = rig2::unitInfo()[static_cast<std::size_t> (unit)];
             const juce::String prefix = juce::String (info.key) + "_", image = "pedal_" + juce::String (info.key);
-            const juce::Rectangle<float> r (x, y0, piece.width * s, piece.height * s);
+            const juce::Rectangle<float> r (left, y0, piece.width * s, piece.height * s);
             const bool on = isOn (state, rig2::onId (unit)), chosen = focus == unit;
             const int mode = choiceOf (state, prefix + "mode");
             const float side = piece.width < 0.11f ? 0.0235f : 0.031f, footY = y0 + 0.1255f * s; // luz e chavinha, dos dois lados da chave de pé
-            static constexpr juce::uint32 inks[] { 0xff1c130a, 0xfff0e6cf, 0xffe4eee6, 0xff2c2118, 0xfff6ead6 };
-            const juce::Colour ink (inks[p]);
-            const auto modeName = (*info.specs)[0].choiceList()[mode];
-            const juce::String sync = unit == rig2::echo ? (*info.specs)[1].choiceList()[choiceOf (state, "eco_sync")] : juce::String();
+            const auto ink = inkOf (unit);
+            const bool synced = knobsStart (unit) == 2;
+            const juce::String syncId = prefix + "sync", sync = synced ? (*info.specs)[1].choiceList()[choiceOf (state, syncId)] : juce::String();
 
             drawings.push_back ([=] (juce::Graphics& g) {
                 const auto body = r.reduced (0.016f * s, 0.0f).withTop (y0 + 0.018f * s).withBottom (r.getBottom() - 0.006f * s);
                 if (chosen)
                 {
                     g.setColour (look.accent.withAlpha (0.95f));
-                    g.drawRoundedRectangle (body.expanded (6.0f), 16.0f, 2.2f);
+                    g.drawRoundedRectangle (body.expanded (4.0f), 15.0f, 2.2f);
                 }
                 drawPiece (g, image, r, body, 0.0f);
                 const auto part = [&] (const char* which, float cx) {
@@ -1164,47 +1443,110 @@ private:
                 };
                 if (! on)
                     part ("_off", -side);
-                if (mode != 1)
-                    part (mode == 0 ? "_left" : "_right", side);
-                g.setColour (ink);
-                g.setFont (smallCaps (9.5f, 0.02f));
-                g.drawFittedText (upper (modeName), juce::Rectangle<float> (58.0f, 13.0f).withCentre ({ r.getCentreX() + side * s, footY + 0.0125f * s }).toNearestInt(), juce::Justification::centred, 1, 0.7f);
+                if (mode % 3 != 1)
+                    part (mode % 3 == 0 ? "_left" : "_right", side);
                 if (sync.isNotEmpty())
-                    g.drawFittedText (upper (sync == "Free" ? juce::String ("Sync") : sync), juce::Rectangle<float> (58.0f, 13.0f).withCentre ({ r.getCentreX() - side * s, footY + 0.0125f * s }).toNearestInt(), juce::Justification::centred, 1, 0.7f);
+                {
+                    g.setColour (ink);
+                    g.setFont (smallCaps (9.5f, 0.02f));
+                    g.drawFittedText (upper (sync == "Free" ? juce::String ("Sync") : sync), juce::Rectangle<float> (54.0f, 13.0f).withCentre ({ r.getCentreX() - side * s, footY + 0.0125f * s }).toNearestInt(), juce::Justification::centred, 1, 0.7f);
+                }
             });
 
             const auto& specs = *info.specs;
-            const std::size_t skip = unit == rig2::echo ? 2 : 1; // voicing e, no Eco, o andamento
+            const auto skip = knobsStart (unit);
             for (std::size_t i = 0; i < static_cast<std::size_t> (piece.numKnobs) && i + skip < specs.size(); ++i)
             {
                 const auto& place = piece.knobs[i];
                 auto& k = addKnob (prefix + specs[i + skip].id, utf8 (specs[i + skip].label), place.style);
                 k.ink = ink;
-                k.fontSize = piece.numKnobs > 6 ? 8.8f : 9.8f;
-                k.place ({ r.getX() + place.x * s, y0 + place.y * s }, place.radius * s, (place.radius + 0.0047f) * s, piece.numKnobs > 6 ? 42.0f : (piece.numKnobs > 4 ? 58.0f : 66.0f));
+                k.fontSize = piece.numKnobs > 6 ? 8.2f : 9.8f;
+                k.place ({ r.getX() + place.x * s, y0 + place.y * s }, place.radius * s, (place.radius + 0.0047f) * s, piece.numKnobs > 6 ? 40.0f : (piece.numKnobs > 4 ? 56.0f : 64.0f));
             }
             const auto name = utf8 (info.name);
             addSpot (name + " footswitch", "Turns " + name + " on or off", juce::Rectangle<float> (50.0f, 50.0f).withCentre ({ r.getCentreX(), footY }), [this, unit] { focus = unit; flip (rig2::onId (unit)); }).round = true;
-            addSpot (name + " voicing", "Changes the voicing: " + (*info.specs)[0].choiceList().joinIntoString (", "), juce::Rectangle<float> (38.0f, 42.0f).withCentre ({ r.getCentreX() + side * s, footY + 7.0f }),
-                     [this, unit, id = prefix + "mode", mode] { focus = unit; choose (id, (mode + 1) % 3); });
-            if (unit == rig2::echo)
+            const auto& voicings = voicingsOf (unit);
+            addSpot (name + " voicing", "Next version of this pedal", juce::Rectangle<float> (34.0f, 34.0f).withCentre ({ r.getCentreX() + side * s, footY }),
+                     [this, unit, id = prefix + "mode", mode, count = voicings.size()] { focus = unit; choose (id, (mode + 1) % count); }).round = true;
+            if (synced)
             {
-                auto& spot = addSpot ("Eco sync", "Locks the repeats to the song tempo", juce::Rectangle<float> (44.0f, 42.0f).withCentre ({ r.getCentreX() - side * s, footY + 7.0f }), nullptr);
-                spot.onClick = [this, target = &spot] {
-                    juce::PopupMenu menu;
-                    const auto list = EcoDef::specs()[1].choiceList();
-                    for (int i = 0; i < list.size(); ++i)
-                        menu.addItem (i + 1, list[i], true, i == choiceOf (state, "eco_sync"));
-                    menu.setLookAndFeel (&lookAndFeel);
-                    const juce::Component::SafePointer<Content> safe (this); // fora da captura: o compilador do Windows exige
-                    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target).withParentComponent (this), [safe] (int v) {
-                        if (auto* self = safe.getComponent(); self != nullptr && v > 0)
-                            self->choose ("eco_sync", v - 1);
-                    });
-                };
+                auto& spot = addSpot (name + " sync", "Locks it to the song tempo", juce::Rectangle<float> (44.0f, 42.0f).withCentre ({ r.getCentreX() - side * s, footY + 7.0f }), nullptr);
+                spot.onClick = [this, target = &spot, syncId, list = (*info.specs)[1].choiceList()] { showChoices (*target, syncId, list, [] (int) { return juce::String(); }); };
             }
-            x += piece.width * s;
+            // Embaixo do pedal: a versão e o botão de tirar da pedaleira.
+            const auto row = juce::Rectangle<float> (r.getX() + 0.016f * s, static_cast<float> (deckH) - 36.0f, r.getWidth() - 0.032f * s, 28.0f).toNearestInt();
+            auto& version = addOption (name + " version", {}, row.withTrimmedRight (32), false, nullptr);
+            version.text = voicings[mode];
+            version.arrow = version.centred = true;
+            version.fontSize = 13.0f;
+            version.setTooltip (juce::String (voicingHint (unit, mode)) + ". Click to see every version");
+            version.onClick = [this, target = &version, unit, id = prefix + "mode"] { showChoices (*target, id, voicingsOf (unit), [unit] (int i) { return juce::String (voicingHint (unit, i)); }); };
+            auto& off = addOption ("Remove " + name, {}, row.withTrimmedLeft (row.getWidth() - 28), false, [this, unit] { setBoard (unit, false); });
+            off.text = juce::String::fromUTF8 ("\xc3\x97");
+            off.centred = true;
+            off.fontSize = 17.0f;
+            off.setTooltip ("Takes " + name + " off the board. Its settings are kept");
         }
+    }
+
+    // Todos os pedais lado a lado: clicar põe na pedaleira ou tira.
+    void buildBoard()
+    {
+        const auto now = processor.getChain();
+        const int count = rig2::numPedals (now);
+        const bool full = count >= rig2::maxPedals;
+        drawings.push_back ([this, count, full] (juce::Graphics& g) {
+            const auto ink = look.skinIndex == tweed ? juce::Colour (0xfffff4dc) : palette (look.skinIndex).text;
+            g.setColour (ink);
+            g.setFont (words (17.0f));
+            g.drawText ("Your pedalboard: " + juce::String (count) + " of " + juce::String (rig2::maxPedals), juce::Rectangle<float> (22.0f, 10.0f, 320.0f, 24.0f), juce::Justification::centredLeft);
+            g.setFont (words (14.0f, false));
+            g.drawText (full ? "The board is full. Click a lit pedal to take it off and make room" : "Click a pedal to put it on the board, or a lit one to take it off",
+                        juce::Rectangle<float> (300.0f, 10.0f, 958.0f, 24.0f), juce::Justification::centredRight);
+            g.setFont (words (13.5f, false));
+            g.drawFittedText ("To change the order, drag the pieces in the bar above.\n\nEvery pedal has six versions. Click the piece in the bar to open it.", { 18 + 5 * 208 + 8, 178, 190, 128 }, juce::Justification::centredLeft, 7, 0.9f);
+        });
+        int i = 0;
+        for (int unit : rig2::defaultOrder())
+        {
+            if (! rig2::isPedal (unit))
+                continue;
+            const auto& info = rig2::unitInfo()[static_cast<std::size_t> (unit)];
+            const bool here = rig2::contains (now, unit);
+            auto& o = addOption (utf8 (info.name), info.role, { 18 + (i % 6) * 208, 42 + (i / 6) * 135, 203, 130 }, here, [this, unit, here] { setBoard (unit, ! here); });
+            o.image = pedalPicture (unit);
+            o.imageWidth = 84.0f;
+            o.fontSize = 16.0f;
+            o.setEnabled (here || ! full);
+            o.setAlpha (here || ! full ? 1.0f : 0.5f);
+            o.setTooltip (utf8 (info.name) + (here ? ": click to take it off the board" : (full ? ": the board is full" : ": click to put it on the board")) + ". Versions: " + voicingsOf (unit).joinIntoString (", "));
+            ++i;
+        }
+    }
+
+    // O pedal inteiro, com os botões no lugar de fábrica, para a lista.
+    juce::Image pedalPicture (int unit)
+    {
+        auto& kept = pedalPictures[unit];
+        const auto* piece = pieceOf (unit);
+        if (kept.isValid() || piece == nullptr)
+            return kept;
+        static constexpr float s = 1500.0f, width = 0.104f; // corta a sobra dos lados
+        const auto& info = rig2::unitInfo()[static_cast<std::size_t> (unit)];
+        kept = juce::Image (juce::Image::ARGB, juce::roundToInt (width * s), juce::roundToInt (piece->height * s), true, juce::SoftwareImageType());
+        juce::Graphics g (kept);
+        g.addTransform (juce::AffineTransform::translation (0.5f * (width - piece->width) * s, 0.0f));
+        sharp (g);
+        const auto image = images->cutout ("pedal_" + juce::String (info.key));
+        if (image.isValid())
+            g.drawImage (image.rescaled (juce::roundToInt (piece->width * s), kept.getHeight(), juce::Graphics::highResamplingQuality), 0, 0, juce::roundToInt (piece->width * s), kept.getHeight(), 0, 0, juce::roundToInt (piece->width * s), kept.getHeight());
+        const auto skip = knobsStart (unit);
+        for (std::size_t i = 0; i < static_cast<std::size_t> (piece->numKnobs) && i + skip < info.specs->size(); ++i)
+        {
+            const auto& k = piece->knobs[i];
+            art::drawKnob (g, images.get(), k.style, { k.x * s, k.y * s }, k.radius * s, state.getParameter (rig2::paramId (unit, (*info.specs)[i + skip].id))->getDefaultValue());
+        }
+        return kept;
     }
 
     void buildCab()
@@ -1279,6 +1621,12 @@ private:
         {
             const bool here = sceneOf (stage.place) != nullptr && key == sceneOf (stage.place)->key;
             Stage model; // o lugar montado, com o equipamento de fábrica
+            for (int u : rig2::defaultChain())
+                if (rig2::isPedal (u))
+                {
+                    model.board.push_back (u);
+                    model.lit[static_cast<std::size_t> (u)] = true;
+                }
             for (int i = 0; i < 4; ++i)
                 if (const auto* info = sceneOf (i); info != nullptr && key == info->key)
                     model.place = i;
@@ -1310,6 +1658,7 @@ private:
     std::unique_ptr<MicPad> pad;
     Needle needle;
     std::map<juce::String, juce::Image> thumbnails;
+    std::map<int, juce::Image> pedalPictures;
 
     Knob inputKnob { state, "input", "Input", art::torneado }, gateKnob { state, "gate", "Gate", art::torneado }, outputKnob { state, "output", "Output", art::torneado };
     Option previousPreset { look, "Previous preset", {}, nullptr }, nextPreset { look, "Next preset", {}, nullptr }, monoButton { look, "Mono", {}, nullptr }, bypassButton { look, "Bypass", {}, nullptr };

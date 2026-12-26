@@ -867,7 +867,7 @@ public:
         keyAttachment = attachBox (keyBox, globals[0]);
         scaleAttachment = attachBox (scaleBox, globals[1]);
         findKeyButton.setTitle ("Find key");
-        findKeyButton.setTooltip ("Press it and sing or play your track. Coro listens for a while and sets Key and Scale for you.");
+        findKeyButton.setTooltip ("Press it and sing or play your track. Choir listens for a while and sets Key and Scale for you.");
         findKeyButton.onClick = [this] { findKeyClicked(); };
         addAndMakeVisible (findKeyButton);
         mixKnob.attach (*this, processor.state, "mix", globals[2]);
@@ -1131,7 +1131,7 @@ private:
             g.fillRect (header);
         }
 
-        const auto title = skinIndex == tweed ? juce::String ("Coro") : juce::String ("CORO");
+        const auto title = skinIndex == tweed ? juce::String ("Choir") : juce::String ("CHOIR");
         const auto f = titleFont (skinIndex, skinIndex == tweed ? 34.0f : 30.0f);
         g.setColour (p.accent);
         g.setFont (f);

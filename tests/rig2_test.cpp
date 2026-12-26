@@ -163,24 +163,24 @@ void testChain()
         worst = std::max (worst, static_cast<double> (std::fabs (none.l[i] - in[i])));
     check (worst < 1e-6, "tudo desligado: sinal passa intacto");
 
-    auto all = only ({ 0, 1, 2, 3, 4, 5, 6 });
+    auto all = only ({ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 });
     all.gate = 3;
     const auto full = run (all, in);
-    check (sane (full.l) && sane (full.r), "os sete blocos ligados: estavel");
+    check (sane (full.l) && sane (full.r), "os treze blocos ligados: estavel");
 
     auto swapped = all;
-    swapped.order = { 6, 5, 4, 3, 2, 1, 0 };
+    std::reverse (swapped.order.begin(), swapped.order.end());
     const auto reversed = run (swapped, in);
     double d = 0;
     for (std::size_t i = 0; i < full.l.size(); ++i)
         d += std::fabs (full.l[i] - reversed.l[i]);
     check (d / static_cast<double> (full.l.size()) > 0.01, "mudar a ordem muda o som");
     auto bad = all;
-    bad.order = { 0, 0, 1, 2, 3, 4, 5 };
+    bad.order = { 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
     check (sane (run (bad, guitar (0.3)).l), "ordem invalida e corrigida");
 
     // Calcular um lado só não pode mudar o resultado: o lado direito difere só no fim.
-    for (int u : { rig2::fuzz, rig2::drive, rig2::amp, rig2::echo })
+    for (int u : { rig2::fuzz, rig2::drive, rig2::amp, rig2::echo, rig2::dist, rig2::octave })
     {
         auto other = in;
         for (std::size_t i = in.size() / 2; i < in.size(); ++i)
@@ -224,7 +224,7 @@ void testSwitching()
     compare ("posicao e distancia", 3, [] (rig2::Settings& x, int c) { x.amp.cab.position = 0.5f * static_cast<float> (c); x.amp.cab.distance = 1.0f + 30.0f * static_cast<float> (c); });
     compare ("caixa ligada ou nao", 2, [] (rig2::Settings& x, int c) { x.amp.cabOn = c == 0; });
     compare ("amplificador ligado ou nao", 2, [] (rig2::Settings& x, int c) { x.on[rig2::amp] = c == 0; });
-    compare ("tipo de compressor", 3, [] (rig2::Settings& x, int c) { x.comp.mode = c; });
+    compare ("tipo de compressor", 5, [] (rig2::Settings& x, int c) { x.comp.mode = c; });
 }
 
 void testHeads()
@@ -341,7 +341,7 @@ void testCabinet()
 
 void testComp()
 {
-    for (int mode = 0; mode < 3; ++mode)
+    for (int mode = 0; mode < 5; ++mode)
     {
         auto s = only ({ rig2::comp });
         s.comp.mode = mode;
@@ -393,7 +393,7 @@ void testOriginal()
 
 void testCpu()
 {
-    auto s = only ({ 0, 1, 2, 3, 4, 5, 6 });
+    auto s = only ({ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 });
     s.amp.head = rig2::modern;
     s.amp.channel = 2;
     const auto in = guitar (2.0);
@@ -407,16 +407,189 @@ void testCpu()
         std::printf ("     tudo ligado, %s: %.1f%% do tempo real\n", stereo ? "estereo" : "mono", std::chrono::duration<double> (std::chrono::steady_clock::now() - start).count() / 2 * 100);
     }
 }
+
+struct PedalTest
+{
+    const char* name;
+    int unit;
+    std::function<void (rig2::Settings&, int)> mode;
+};
+
+const std::vector<PedalTest>& pedals()
+{
+    static const std::vector<PedalTest> list {
+        { "Faisca", rig2::fuzz, [] (rig2::Settings& s, int m) { s.fuzz.mode = m; } },
+        { "Coice", rig2::dist, [] (rig2::Settings& s, int m) { s.dist.mode = m; } },
+        { "Brasa", rig2::drive, [] (rig2::Settings& s, int m) { s.drive.mode = m; } },
+        { "Oitava", rig2::octave, [] (rig2::Settings& s, int m) { s.octave.mode = m; } },
+        { "Goela", rig2::wah, [] (rig2::Settings& s, int m) { s.wah.mode = m; } },
+        { "Onda", rig2::mod, [] (rig2::Settings& s, int m) { s.mod.mode = m; } },
+        { "Pulso", rig2::trem, [] (rig2::Settings& s, int m) { s.trem.mode = m; } },
+        { "Dobra", rig2::doubler, [] (rig2::Settings& s, int m) { s.doubler.mode = m; } },
+        { "Eco", rig2::echo, [] (rig2::Settings& s, int m) { s.echo.mode = m; } },
+        { "Mola", rig2::spring, [] (rig2::Settings& s, int m) { s.spring.mode = m; } },
+        { "Nuvem", rig2::ambience, [] (rig2::Settings& s, int m) { s.ambience.mode = m; } },
+    };
+    return list;
+}
+
+double peakOf (const Buffer& x)
+{
+    double p = 0;
+    for (float v : x)
+        p = std::max (p, static_cast<double> (std::fabs (v)));
+    return p;
+}
+
+// As seis versões de cada pedal: estáveis, em volume parecido com a guitarra, e nenhuma igual à outra.
+void testPedals (const std::string& which)
+{
+    const auto in = guitar (2.0);
+    const double dry = rmsDb (in);
+    for (const auto& p : pedals())
+    {
+        if (! which.empty() && which != p.name)
+            continue;
+        std::vector<Out> outs;
+        std::printf ("     %-7s", p.name);
+        bool stable = true, level = true, different = true;
+        for (int m = 0; m < 6; ++m)
+        {
+            auto s = only ({ p.unit });
+            p.mode (s, m);
+            auto o = run (s, in);
+            const double db = rmsDb (o.l) - dry, right = rmsDb (o.r) - dry;
+            std::printf (" %+5.1f/%+5.1f (pico %.2f)", db, right, peakOf (o.l));
+            stable = stable && sane (o.l) && sane (o.r);
+            // Os de distorção seguram a nota: numa guitarra que morre depressa, a média sobe bastante.
+            const bool dirty = p.unit == rig2::fuzz || p.unit == rig2::dist || p.unit == rig2::drive;
+            level = level && std::min (db, right) > -5 && std::max (db, right) < (dirty ? 22 : 7);
+            for (const auto& other : outs)
+            {
+                double d = 0, e = 0;
+                for (std::size_t i = 0; i < o.l.size(); ++i)
+                {
+                    d += std::pow (o.l[i] - other.l[i], 2) + std::pow (o.r[i] - other.r[i], 2);
+                    e += std::pow (o.l[i], 2) + std::pow (o.r[i], 2);
+                }
+                different = different && d > 0.01 * e;
+            }
+            outs.push_back (std::move (o));
+        }
+        std::printf ("\n");
+        check (stable, std::string (p.name) + ": seis versoes estaveis");
+        check (level, std::string (p.name) + ": volume parecido com a guitarra sozinha");
+        check (different, std::string (p.name) + ": nenhuma versao repete a outra");
+
+        // Trocar de versão, ligar e desligar com o som tocando.
+        double steady = worstClick (in);
+        for (const auto& o : outs)
+            steady = std::max (steady, worstClick (o.l));
+        auto s = only ({ p.unit });
+        const auto moving = run (s, in, [&] (rig2::Rig2Engine& e, rig2::Settings& now, int b) {
+            if (b % 37 == 20)
+            {
+                p.mode (now, b / 37 % 6);
+                now.on[static_cast<std::size_t> (p.unit)] = b / 37 % 5 != 3;
+                e.setSettings (now);
+            }
+        });
+        const double clicks = worstClick (moving.l);
+        std::printf ("     estalo %.5f, parado %.5f\n", clicks, steady);
+        check (sane (moving.l) && clicks < steady * 1.5 + 3e-4, std::string (p.name) + ": trocar de versao com o som tocando, sem estalo");
+    }
+}
+
+// Energia numa frequência, em dB contra a senoide de entrada.
+double toneDb (const Buffer& x, double hz, double level)
+{
+    std::complex<double> sum = 0;
+    const std::size_t from = x.size() / 2, n = x.size() - from;
+    for (std::size_t i = 0; i < n; ++i)
+        sum += static_cast<double> (x[from + i]) * std::polar (1.0, -2 * dsp::kPi * hz * static_cast<double> (i) / fs) * (0.5 - 0.5 * std::cos (2 * dsp::kPi * static_cast<double> (i) / static_cast<double> (n)));
+    return 20 * std::log10 (std::abs (sum) * 4 / static_cast<double> (n) / level + 1e-12);
+}
+
+void testNewPedals()
+{
+    // Oitava: a nota certa aparece.
+    auto s = only ({ rig2::octave });
+    s.octave.dry = 0;
+    s.octave.tone = 0.7f;
+    const auto octave = [&] (int mode, double hz) { s.octave.mode = mode; return toneDb (run (s, sine (220, 1.0, 0.2)).l, hz, 0.2); };
+    const double sub = octave (oitava::sub, 110), deep = octave (oitava::deep, 55), up = octave (oitava::up, 440), fifth = octave (oitava::fifth, 220 * std::pow (2.0, 7.02 / 12));
+    std::printf ("     oitavas de 220 Hz: 110 Hz %.1f, 55 Hz %.1f, 440 Hz %.1f, quinta %.1f dB\n", sub, deep, up, fifth);
+    check (sub > -9 && deep > -12 && up > -12 && fifth > -12, "Oitava: cada versao cria a nota certa");
+
+    // Tremolo: o volume sobe e desce na velocidade pedida; no Auto-Pan, um lado de cada vez.
+    s = only ({ rig2::trem });
+    s.trem.rateHz = 4;
+    s.trem.depth = 1;
+    s.trem.shape = 0.5f;
+    for (int m : { 0, 1, 3, 4, 5 })
+    {
+        s.trem.mode = m;
+        const auto o = run (s, sine (1000, 1.0, 0.2));
+        double low = 100, high = -100, sides = 0;
+        for (std::size_t i = o.l.size() / 2; i + 4800 <= o.l.size(); i += 4800)
+        {
+            const double l = rmsDb (o.l, i, i + 4800), r = rmsDb (o.r, i, i + 4800);
+            low = std::min (low, l);
+            high = std::max (high, l);
+            sides = std::max (sides, std::fabs (l - r));
+        }
+        check (high - low > 12, "Pulso " + std::to_string (m) + ": o volume balanca " + std::to_string (static_cast<int> (high - low)) + " dB");
+        check ((sides > 10) == (m == pulso::autoPan), "Pulso " + std::to_string (m) + ": so o Auto-Pan anda entre os lados");
+    }
+
+    // Ping-Pong: a primeira repetição na esquerda, a segunda na direita.
+    s = only ({ rig2::echo });
+    s.echo.mode = eco::pingPong;
+    s.echo.timeMs = 200;
+    s.echo.mix = 1;
+    s.echo.feedback = 0.6f;
+    Buffer hit (static_cast<std::size_t> (0.7 * fs), 0.0f);
+    for (int i = 0; i < 2000; ++i)
+        hit[static_cast<std::size_t> (i)] = static_cast<float> (0.3 * std::sin (2 * dsp::kPi * 500 * i / fs));
+    const auto bounce = run (s, hit);
+    const auto at = [&] (const Buffer& x, double t) { return rmsDb (x, static_cast<std::size_t> ((t - 0.02) * fs), static_cast<std::size_t> ((t + 0.03) * fs)); };
+    check (at (bounce.l, 0.2) > at (bounce.r, 0.2) + 30 && at (bounce.r, 0.4) > at (bounce.l, 0.4) + 30, "Eco Ping-Pong: esquerda, depois direita");
+
+    // Nuvem: a cauda morre no tempo certo, a Endless quase não morre, e nenhuma cresce sozinha.
+    Buffer burst (static_cast<std::size_t> (4.0 * fs), 0.0f);
+    const auto notes = guitar (0.8);
+    std::copy (notes.begin(), notes.end(), burst.begin());
+    for (int m = 0; m < nuvem::numModes; ++m)
+    {
+        s = only ({ rig2::ambience });
+        s.ambience.mode = m;
+        s.ambience.mix = 1;
+        const auto o = run (s, burst);
+        const auto seg = [&] (double t) { return rmsDb (o.l, static_cast<std::size_t> (t * fs), static_cast<std::size_t> ((t + 0.4) * fs)); };
+        const double early = seg (1.0), late = seg (3.4), side = [&] { Buffer d (o.l.size()); for (std::size_t i = 0; i < d.size(); ++i) d[i] = o.l[i] - o.r[i]; return rmsDb (d) - rmsDb (o.l); }();
+        std::printf ("     Nuvem %d: cauda %.1f dB, 2,4 s depois %.1f dB; lados diferentes %.1f dB\n", m, early, late, side);
+        check (sane (o.l) && late < early - (m == nuvem::endless ? 0.5 : 4.0) && (m != nuvem::endless || late > early - 12) && (m != nuvem::gated || late < -80) && side > -4, "Nuvem " + std::to_string (m) + ": cauda no tamanho certo e aberta");
+    }
+}
 } // namespace
 
-int main()
+int main (int argc, char** argv)
 {
     std::printf ("-- Rig 2 --\n");
+    if (argc > 1) // um pedal só, para afinar: rig2_test Coice
+    {
+        testPedals (argv[1]);
+        if (std::string (argv[1]) == "novos")
+            testNewPedals();
+        return failures == 0 ? 0 : 1;
+    }
     testChain();
     testSwitching();
     testHeads();
     testCabinet();
     testComp();
+    testPedals ({});
+    testNewPedals();
     testGate();
     testOriginal();
     testCpu();

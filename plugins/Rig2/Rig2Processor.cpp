@@ -5,20 +5,36 @@ namespace
 const juce::Identifier orderProperty { "order" };
 enum Global { gInput, gGate, gRoomOn, gPlace, gMix, gDistance, gDecay, gTone, gOutput, gOutputMode };
 
-juce::uint32 pack (const rig2::Order& o)
+// A ordem completa e o que está montado, num número só: a thread do som nunca lê metade de uma troca.
+// Quatro bits para cada um dos doze primeiros (o último é o que sobra) e um bit de presença para cada bloco.
+struct Mounted
 {
-    juce::uint32 v = 0;
-    for (int i = 0; i < rig2::numUnits; ++i)
-        v |= static_cast<juce::uint32> (o[static_cast<std::size_t> (i)]) << (3 * i);
+    rig2::Order order = rig2::defaultOrder();
+    std::array<bool, rig2::numUnits> present {};
+};
+constexpr int written = rig2::numUnits - 1;
+static_assert (rig2::numUnits <= 16 && 4 * written + rig2::numUnits <= 64);
+
+juce::uint64 pack (const Mounted& m)
+{
+    juce::uint64 v = 0;
+    for (int i = 0; i < written; ++i)
+        v |= static_cast<juce::uint64> (m.order[static_cast<std::size_t> (i)]) << (4 * i);
+    for (int u = 0; u < rig2::numUnits; ++u)
+        v |= static_cast<juce::uint64> (m.present[static_cast<std::size_t> (u)] ? 1 : 0) << (4 * written + u);
     return v;
 }
 
-rig2::Order unpack (juce::uint32 v)
+Mounted unpack (juce::uint64 v)
 {
-    rig2::Order o {};
-    for (int i = 0; i < rig2::numUnits; ++i)
-        o[static_cast<std::size_t> (i)] = static_cast<int> ((v >> (3 * i)) & 7u);
-    return o;
+    Mounted m;
+    int rest = rig2::numUnits * (rig2::numUnits - 1) / 2;
+    for (int i = 0; i < written; ++i)
+        rest -= m.order[static_cast<std::size_t> (i)] = static_cast<int> ((v >> (4 * i)) & 15u);
+    m.order.back() = rest;
+    for (int u = 0; u < rig2::numUnits; ++u)
+        m.present[static_cast<std::size_t> (u)] = ((v >> (4 * written + u)) & 1u) != 0;
+    return m;
 }
 
 void keepMax (std::atomic<float>& peak, float value)
@@ -28,29 +44,26 @@ void keepMax (std::atomic<float>& peak, float value)
 }
 } // namespace
 
-juce::String Rig2Processor::orderToString (const rig2::Order& o)
+juce::String Rig2Processor::chainToString (const rig2::Chain& c)
 {
     juce::StringArray keys;
-    for (int u : o)
+    for (int u : c)
         keys.add (rig2::unitInfo()[static_cast<std::size_t> (u)].key);
     return keys.joinIntoString (",");
 }
 
-rig2::Order Rig2Processor::orderFromString (const juce::String& text)
+rig2::Chain Rig2Processor::chainFromString (const juce::String& text)
 {
-    const auto keys = juce::StringArray::fromTokens (text, ",", "");
-    rig2::Order o {};
-    if (keys.size() != rig2::numUnits)
-        return rig2::defaultOrder();
-    for (int i = 0; i < rig2::numUnits; ++i)
+    rig2::Chain c;
+    for (const auto& key : juce::StringArray::fromTokens (text, ",", ""))
     {
         int found = -1;
         for (int u = 0; u < rig2::numUnits; ++u)
-            if (keys[i] == rig2::unitInfo()[static_cast<std::size_t> (u)].key)
+            if (key == rig2::unitInfo()[static_cast<std::size_t> (u)].key)
                 found = u;
-        o[static_cast<std::size_t> (i)] = found;
+        c.push_back (found);
     }
-    return rig2::isValidOrder (o) ? o : rig2::defaultOrder();
+    return rig2::isValidChain (c) ? c : rig2::defaultChain();
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout Rig2Processor::createLayout()
@@ -85,7 +98,8 @@ Rig2Processor::Rig2Processor()
         globals.push_back (state.getRawParameterValue (s.id));
     bypass = state.getRawParameterValue ("bypass");
     scratch.reserve (32);
-    setOrder (rig2::defaultOrder());
+    packedChain.store (pack ({}));
+    setChain (rig2::defaultChain());
 }
 
 rig2::Settings Rig2Processor::readSettings()
@@ -95,15 +109,22 @@ rig2::Settings Rig2Processor::readSettings()
     s.inputDb = globals[gInput]->load();
     s.gate = globals[gGate]->load();
     s.comp = readUnit<PunhoDef> (rig2::comp, host);
-    s.fuzz = readUnit<FaiscaDef> (rig2::fuzz, host);
-    s.drive = readUnit<BrasaDef> (rig2::drive, host);
+    s.fuzz = readUnit<rig2::FuzzDef> (rig2::fuzz, host);
+    s.drive = readUnit<rig2::DriveDef> (rig2::drive, host);
     s.amp = readUnit<rig2::AmpDef> (rig2::amp, host);
-    s.doubler = readUnit<DobraDef> (rig2::doubler, host);
-    s.echo = readUnit<EcoDef> (rig2::echo, host);
-    s.spring = readUnit<MolaDef> (rig2::spring, host);
+    s.doubler = readUnit<rig2::DoublerDef> (rig2::doubler, host);
+    s.echo = readUnit<rig2::EchoDef> (rig2::echo, host);
+    s.spring = readUnit<rig2::SpringDef> (rig2::spring, host);
+    s.dist = readUnit<rig2::DistortionDef> (rig2::dist, host);
+    s.mod = readUnit<rig2::ModulationDef> (rig2::mod, host);
+    s.trem = readUnit<rig2::TremoloDef> (rig2::trem, host);
+    s.wah = readUnit<rig2::WahDef> (rig2::wah, host);
+    s.octave = readUnit<rig2::OctaveDef> (rig2::octave, host);
+    s.ambience = readUnit<rig2::AmbienceDef> (rig2::ambience, host);
+    const auto mounted = unpack (packedChain.load());
     for (std::size_t u = 0; u < rig2::numUnits; ++u)
-        s.on[u] = onRaw[u]->load() >= 0.5f;
-    s.order = unpack (packedOrder.load());
+        s.on[u] = onRaw[u]->load() >= 0.5f && mounted.present[u];
+    s.order = mounted.order;
     return s;
 }
 
@@ -250,14 +271,30 @@ void Rig2Processor::processStereo (juce::AudioBuffer<float>& buffer)
     keepMax (outputPeak, magnitude());
 }
 
-rig2::Order Rig2Processor::getOrder() const { return unpack (packedOrder.load()); }
-
-void Rig2Processor::setOrder (const rig2::Order& o)
+rig2::Chain Rig2Processor::getChain() const
 {
-    if (! rig2::isValidOrder (o))
+    const auto m = unpack (packedChain.load());
+    rig2::Chain c;
+    for (int u : m.order)
+        if (m.present[static_cast<std::size_t> (u)])
+            c.push_back (u);
+    return c;
+}
+
+void Rig2Processor::setChain (const rig2::Chain& c)
+{
+    if (! rig2::isValidChain (c))
         return;
-    packedOrder.store (pack (o));
-    state.state.setProperty (orderProperty, orderToString (o), nullptr);
+    // Quem está fora da pedaleira guarda o seu lugar: ao sair, o pedal ainda some aos poucos no ponto em que tocava.
+    auto m = unpack (packedChain.load());
+    std::size_t next = 0;
+    for (int& u : m.order)
+        if (rig2::contains (c, u))
+            u = c[next++];
+    for (int u = 0; u < rig2::numUnits; ++u)
+        m.present[static_cast<std::size_t> (u)] = rig2::contains (c, u);
+    packedChain.store (pack (m));
+    state.state.setProperty (orderProperty, chainToString (c), nullptr);
 }
 
 void Rig2Processor::getStateInformation (juce::MemoryBlock& destData)
@@ -272,7 +309,7 @@ void Rig2Processor::setStateInformation (const void* data, int sizeInBytes)
         if (xml->hasTagName (state.state.getType()))
         {
             state.replaceState (juce::ValueTree::fromXml (*xml));
-            setOrder (orderFromString (state.state.getProperty (orderProperty).toString()));
+            setChain (chainFromString (state.state.getProperty (orderProperty).toString()));
         }
 }
 

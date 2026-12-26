@@ -1727,7 +1727,7 @@ private:
             g.fillRect (r.withTop (r.getBottom() - 1.0f));
         }
 
-        const auto title = skinIndex == tweed ? juce::String ("Sala") : juce::String ("SALA");
+        const auto title = skinIndex == tweed ? juce::String ("Room") : juce::String ("ROOM");
         const auto font = titleFont (skinIndex, skinIndex == tweed ? 32.0f : 28.0f);
         g.setColour (p.accent);
         g.setFont (font);

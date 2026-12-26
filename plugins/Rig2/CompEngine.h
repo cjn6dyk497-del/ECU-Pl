@@ -1,6 +1,6 @@
 #pragma once
 
-// Punho - compressor de guitarra com três tipos:
+// Punho - compressor de guitarra com cinco tipos:
 //
 //   Opto  : lento e macio. A volta tem duas partes, uma rápida e outra que demora mais
 //           quanto mais tempo o som ficou comprimido (como uma célula de luz).
@@ -8,6 +8,8 @@
 //           que cresce com a compressão.
 //   Pedal : o "squeeze" clássico: limiar baixo, razão muito alta, satura de leve e
 //           escurece um pouco enquanto aperta.
+//   Vari-Mu : a válvula cede aos poucos, joelho enorme: cola sem aparecer.
+//   Limiter : teto firme, só segura os picos.
 //
 //   entrada ─┬─► corte de graves ► detector ► curva ► ataque/volta ─┐ (redução em dB)
 //            ├──────────────────────────────────► ganho ◄───────────┘► timbre ─► Blend ► Level
@@ -22,7 +24,7 @@
 namespace punho
 {
 
-enum Mode { opto = 0, fet = 1, squeeze = 2 };
+enum Mode { opto = 0, fet = 1, squeeze = 2, variMu = 3, limiter = 4 };
 
 struct Params
 {
@@ -166,7 +168,7 @@ private:
         gainStep = (targetGain() - gain) / step;
         const double squeezed = std::min (1.0, reduction / 18.0);
         colour (params.mode == squeeze ? 1.0 - 0.4 * squeezed : 1.0,
-                params.mode == squeeze ? 0.35 : params.mode == fet ? 1.2 * squeezed : 0.0);
+                params.mode == squeeze ? 0.35 : params.mode == fet ? 1.2 * squeezed : params.mode == variMu ? 0.25 + 0.8 * squeezed : 0.0);
     }
 
     // Timbre e sujeira andam aos poucos, para trocar de tipo sem estalo.
@@ -179,16 +181,16 @@ private:
     void applyParams()
     {
         const auto knob = [] (float v) { return std::clamp (static_cast<double> (v), 0.0, 1.0); };
-        const int m = std::clamp (params.mode, 0, 2);
+        const int m = std::clamp (params.mode, 0, 4);
         const double sustain = knob (params.sustain);
 
-        //                                       Opto    FET     Pedal
-        static constexpr double top[]        = { -10.0,  -8.0,  -14.0 }, // limiar com Sustain em 0
-                                range[]      = { 26.0,   26.0,   30.0 },
-                                ratio[]      = { 3.5,    7.0,    14.0 },
-                                knees[]      = { 14.0,   4.0,    9.0 },
-                                attackMin[]  = { 4.0,    0.04,   1.5 },  attackSpan[]  = { 20.0, 100.0, 24.0 }, // ms
-                                releaseMin[] = { 60.0,   35.0,   60.0 }, releaseSpan[] = { 12.0, 25.0,  20.0 };
+        //                                       Opto    FET     Pedal   Vari-Mu Limiter
+        static constexpr double top[]        = { -10.0,  -8.0,  -14.0,  -12.0,  -4.0 }, // limiar com Sustain em 0
+                                range[]      = { 26.0,   26.0,   30.0,   28.0,   22.0 },
+                                ratio[]      = { 3.5,    7.0,    14.0,   2.2,    40.0 },
+                                knees[]      = { 14.0,   4.0,    9.0,    24.0,   2.0 },
+                                attackMin[]  = { 4.0,    0.04,   1.5,    8.0,    0.05 },  attackSpan[]  = { 20.0, 100.0, 24.0, 12.0, 40.0 }, // ms
+                                releaseMin[] = { 60.0,   35.0,   60.0,   120.0,  25.0 }, releaseSpan[] = { 12.0, 25.0,  20.0, 14.0, 20.0 };
         slope = 1.0 - 1.0 / ratio[m];
         knee = knees[m];
         const double thresholdDb = top[m] - range[m] * sustain;

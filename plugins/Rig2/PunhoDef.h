@@ -18,7 +18,7 @@ struct PunhoDef
     static const std::vector<ParamSpec>& specs()
     {
         static const std::vector<ParamSpec> s {
-            { "mode",    "Voicing", "Voicing", 0, 2, 1, 0, 0, "", false, "Opto|FET|Pedal" },
+            { "mode",    "Voicing", "Voicing", 0, 4, 1, 0, 0, "", false, "Opto|FET|Pedal|Vari-Mu|Limiter" },
             { "sustain", "Sustain", "Sustain", 0.0f,   10.0f,  0.1f, 5.0f,   1, "" },
             { "attack",  "Attack",  "Attack",  0.0f,   10.0f,  0.1f, 5.0f,   1, "" },
             { "release", "Release", "Release", 0.0f,   10.0f,  0.1f, 4.0f,   1, "" },

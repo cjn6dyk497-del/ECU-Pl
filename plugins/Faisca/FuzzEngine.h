@@ -18,7 +18,9 @@ namespace faisca
 
 // Variações: Silício (agressivo, dois estágios), Germânio (mais macio e
 // arredondado, um estágio) e Rasgado (silício com oitava acima misturada).
-enum Mode { silicon = 0, germanium = 1, ripped = 2 };
+// Só no Rig 2: Wall (três cortes macios em fila, sustenta muito e cava os médios), Gated (bateria no fim:
+// a nota some de repente) e Buzz (o fuzz fino e nasal dos anos 60).
+enum Mode { silicon = 0, germanium = 1, ripped = 2, wall = 3, gated = 4, buzz = 5 };
 
 struct Params
 {
@@ -48,7 +50,7 @@ public:
 
     void reset()
     {
-        for (auto* f : { &inputHp, &interstage, &toneLp, &toneHp })
+        for (auto* f : { &inputHp, &interstage, &toneLp, &toneHp, &scoop })
             f->reset();
         dc.reset();
         for (auto* s : { &gain, &level, &toneMix, &deadZone, &bias })
@@ -65,7 +67,7 @@ public:
     {
         double x = inputHp.process (input);
 
-        const double dz = deadZone.next();
+        const double dz = deadZone.next() + (params.mode == gated ? 0.010 : 0.0);
         x = x > dz ? x - dz : (x < -dz ? x + dz : 0.0);
 
         // Oitava acima (modo Rasgado): retifica o sinal ANTES da saturação pesada,
@@ -73,7 +75,7 @@ public:
         const double octave = params.mode == ripped ? std::fabs (std::tanh (6.0 * x)) : 0.0;
 
         // 1º estágio: o "bias" desloca o ponto de operação -> forte assimetria.
-        const double b = bias.next() + (params.mode == germanium ? 0.25 : 0.0);
+        const double b = bias.next() + (params.mode == germanium ? 0.25 : (params.mode == buzz ? 0.7 : 0.0));
         x = std::tanh (gain.next() * x + b) - std::tanh (b);
 
         if (params.mode == ripped)
@@ -82,6 +84,11 @@ public:
         if (params.mode == germanium)
         {
             x = interstage.process (x); // um estágio só: mais redondo
+        }
+        else if (params.mode == wall)
+        {
+            x = std::tanh (4.0 * interstage.process (x));
+            x = 1.35 * scoop.process (std::tanh (2.0 * x));
         }
         else
         {
@@ -103,7 +110,9 @@ private:
     {
         if (params.mode != appliedMode)
         {
-            interstage.lowPass (fs, params.mode == germanium ? 5000.0 : 7000.0);
+            interstage.lowPass (fs, params.mode == germanium ? 5000.0 : (params.mode == wall ? 2600.0 : 7000.0));
+            inputHp.highPass (fs, params.mode == buzz ? 420.0 : 90.0);
+            scoop.peak (fs, 750.0, 0.7, -5.0);
             appliedMode = params.mode;
         }
         const double starve = std::clamp (params.starve, 0.0f, 1.0f);
@@ -118,7 +127,7 @@ private:
 
     Params params;
     double fs = 48000.0;
-    dsp::Biquad inputHp, interstage, toneLp, toneHp;
+    dsp::Biquad inputHp, interstage, toneLp, toneHp, scoop;
     dsp::DcBlocker dc;
     dsp::Smoother gain, level, toneMix, deadZone, bias;
     int appliedMode = -1;

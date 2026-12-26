@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 AQUI=os.path.dirname(os.path.abspath(__file__)); RAIZ=os.path.join(AQUI,'../..'); DST=os.path.join(RAIZ,'plugins/Rig2/assets'); os.makedirs(DST,exist_ok=True)
 SRC=sys.argv[1]; KN=sys.argv[2] if len(sys.argv)>2 else SRC
-LUGARES=('studio','club','livingroom','warehouse'); CABECAS=('original','american','british','modern','boutique'); CAIXAS=('classic','modern','open','tweed','tens'); MICS=('dynamic','ribbon','condenser','tube'); PEDAIS=('faisca','brasa','dobra','eco','mola'); FILMES=('saia','creme','torneado','ponteiro-creme','copo')
+LUGARES=('studio','club','livingroom','warehouse'); CABECAS=('original','american','british','modern','boutique'); CAIXAS=('classic','modern','open','tweed','tens'); MICS=('dynamic','ribbon','condenser','tube'); PEDAIS=('faisca','brasa','dobra','eco','mola','coice','onda','pulso','goela','oitava','nuvem'); FILMES=('saia','creme','torneado','ponteiro-creme','copo')
 falta=[]
 def abre(p):
     if not os.path.exists(p): falta.append(os.path.basename(p)); return None
@@ -25,9 +25,13 @@ info=[]
 for l in LUGARES:
     j=os.path.join(SRC,l+'.json')
     if not os.path.exists(j): falta.append(l); continue
-    d=json.load(open(j)); info.append((l,d)); grava(abre(f'{SRC}/{l}.png'),l,84)
+    d=json.load(open(j)); d['placas']=json.load(open(os.path.join(SRC,l+'-placas.json'))); info.append((l,d)); fundo=abre(f'{SRC}/{l}.png').convert('RGB')
+    # a pedaleira vazia e o rack entram no fundo com a borda esfumada; os pedais de cada vaga o plugin recorta das outras fotos
+    for arq,c in (('placa-vazia',d['placas']['corte']),('rack',d['placas']['rack'])):
+        i=abre(f'{SRC}/{l}-{arq}.png').convert('RGB'); m=Image.new('L',i.size,0); f=3 if arq=='rack' else 7; livre=c[3]>=fundo.height-1; m.paste(255,(f,f,i.width-f,i.height if livre else i.height-f)); fundo.paste(i,(c[0],c[1]),m.filter(ImageFilter.GaussianBlur(f/2.5)))
+    grava(fundo,l,84); [grava(abre(f'{SRC}/{l}-placa-{q}.png'),f'{l}_placa_{q}',88) for q in PEDAIS]
     for g,q in [('caixa',q) for q in CAIXAS]+[('cabeca',q) for q in CABECAS]+[('mic',q) for q in MICS]: camada(abre(f'{SRC}/{l}-{g}-{q}.png'),f'{l}_{g}_{q}',86)
-    for g in ('pedais','rack'): grava(abre(f'{SRC}/{l}-{g}-off.png'),f'{l}_{g}_off',86)
+    grava(abre(f'{SRC}/{l}-rack-off.png'),f'{l}_rack_off',86)
 pec=json.load(open(SRC+'/pecas.json'))
 for q in CABECAS:
     camada(abre(f'{SRC}/cabecote-{q}.png'),'head_'+q); [grava(abre(f'{SRC}/cabecote-{q}-chave{c}.png'),f'head_{q}_{n}',92) for c,n in ((-1,'clean'),(1,'lead'))]
@@ -49,17 +53,17 @@ for q in FILMES: camada(filme(abre(f'{KN}/film-{q}.png')),'film_'+q.replace('-cr
 f=lambda v:('%.5g'%v+('' if '.' in '%.5g'%v or 'e' in '%.5g'%v else '.0'))+'f'
 r=lambda v:'{ '+', '.join(f(x) for x in v)+' }'
 o=['#pragma once','','// Gerado por tools/cenarios/rig2_recursos.py. Não editar.','// Cena: pontos da janela (1280 de largura). Peças: metros, y para baixo, a partir do canto da imagem.','','#include <array>','','namespace rig2::art','{','struct Box { float x, y, w, h; };','struct Camera { float eye[3], target[3], lens; };',
- 'struct SceneInfo { const char* key; Camera camera; std::array<Box, 5> cabs, heads; std::array<Box, 4> mics; std::array<Box, 5> pedals; Box rack, pedalsOff, rackOff; };','struct KnobPlace { int style; float radius, x, y; };','struct Piece { const char* key; float width, height; int numKnobs; std::array<KnobPlace, 8> knobs; };','enum KnobStyle { saia = 0, creme, torneado, ponteiro, copo };','','inline const std::array<SceneInfo, %d> scenes { {'%len(info)]
+ 'struct Spot { float x, y; };','// A pedaleira: o recorte da foto; as nove divisas das vagas (frente e fundo); a luz de cada vaga (pedal estreito e largo); o pé de cada pedal (frente e fundo).','struct Board { Box region; std::array<Spot, 18> edges; std::array<Spot, 16> lights, feet; };','struct SceneInfo { const char* key; Camera camera; std::array<Box, 5> cabs, heads; std::array<Box, 4> mics; Box rack, rackOff; Board board; };','struct KnobPlace { int style; float radius, x, y; };','struct Piece { const char* key; float width, height; int numKnobs; std::array<KnobPlace, 8> knobs; };','enum KnobStyle { saia = 0, creme, torneado, ponteiro, copo };','','inline const std::array<SceneInfo, %d> scenes { {'%len(info)]
 for l,d in info:
     k=1280/d['rx']; b=lambda c:r([c[0]*k,c[1]*k,(c[2]-c[0])*k,(c[3]-c[1])*k]); b1=lambda c:r([c[0],c[1],c[2]-c[0],c[3]-c[1]]); c=d['camera']
     o.append('    { "%s", { %s, %s, %s },'%(l,r(c['olho']),r(c['alvo']),f(c['lente'])))
     for g,L in (('caixa',CAIXAS),('cabeca',CABECAS),('mic',MICS)): o.append('      { { '+', '.join(b(d[g+'-'+q]) for q in L)+' } },')
-    o.append('      { { '+', '.join(b1(c) for c in d['pedais'])+' } }, '+b1(d['rack'])+', '+b(d['pedais-off'])+', '+b(d['rack-off'])+' },')
+    p=d['placas']; S=lambda L:'{ { '+', '.join(r(q) for q in L)+' } }'; o.append('      '+b1(d['rack'])+', '+b(p['rack'])+',\n      { '+b(p['corte'])+', '+S(p['divisas'])+',\n        '+S([q for v in p['luzes'] for q in v])+',\n        '+S(p['pedais'])+' } },')
 o+=['} };','']
 def peca(q,arq):
     p=pec[q]; i=abre(f'{SRC}/{arq}.png'); e=p['escala']; w,h=(i.size if i else (100,100))
     n=[f"{{ {FILMES.index(k[0])}, {f(k[1])}, {f(k[2]-p['x0'])}, {f(p['y1']-k[3])} }}" for k in p['knobs']]; return '    { "%s", %s, %s, %d, { { %s } } },'%(q,f(w/e),f(h/e),len(n),', '.join(n))
-for nome,L,a in (('headPieces',CABECAS,'cabecote-'),('pedalPieces',PEDAIS,'pedal-')): o+=['inline const std::array<Piece, 5> %s { {'%nome]+[peca(q,a+q) for q in L if q in pec]+['} };']
+for nome,L,a in (('headPieces',CABECAS,'cabecote-'),('pedalPieces',PEDAIS,'pedal-')): o+=['inline const std::array<Piece, %d> %s { {'%(len(L),nome)]+[peca(q,a+q) for q in L if q in pec]+['} };']
 o+=['inline const Piece compPiece ='+peca('punho','punho').strip().rstrip(',')+';'] if 'punho' in pec else []
 o+=['} // namespace rig2::art','']; open(os.path.join(RAIZ,'plugins/Rig2/SceneInfo.h'),'w').write('\n'.join(o))
 t=sum(os.path.getsize(f) for f in glob.glob(DST+'/*')); print('%.1f MB'%(t/1e6),len(os.listdir(DST)),'arquivos; falta:',falta)

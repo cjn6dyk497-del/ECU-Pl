@@ -3,12 +3,8 @@
 // Parâmetros do Rig 2. IDs e ordem das opções nunca mudam: os projetos salvos dependem deles.
 
 #include "../../common/plugin/ParamSpec.h"
-#include "../Brasa/BrasaDef.h"
-#include "../Dobra/DobraDef.h"
-#include "../Eco/EcoDef.h"
-#include "../Faisca/FaiscaDef.h"
-#include "../Mola/MolaDef.h"
 #include "../Sala/RoomModel.h"
+#include "MorePedalsDef.h"
 #include "PunhoDef.h"
 #include "Rig2Engine.h"
 
@@ -72,15 +68,55 @@ struct UnitInfo
 inline const std::array<UnitInfo, numUnits>& unitInfo()
 {
     static const std::array<UnitInfo, numUnits> list { {
-        { PunhoDef::key, PunhoDef::displayName, "Compressor", &PunhoDef::specs() },
-        { FaiscaDef::key, FaiscaDef::displayName, "Fuzz", &FaiscaDef::specs() },
-        { BrasaDef::key, BrasaDef::displayName, "Overdrive", &BrasaDef::specs() },
+        { PunhoDef::key, "Grip", "Compressor", &PunhoDef::specs() },
+        { FuzzDef::key, "Crackle", "Fuzz", &FuzzDef::specs() },
+        { DriveDef::key, "Ember", "Overdrive", &DriveDef::specs() },
         { AmpDef::key, AmpDef::displayName, "Head + cabinet", &AmpDef::specs() },
-        { DobraDef::key, DobraDef::displayName, "Doubler", &DobraDef::specs() },
-        { EcoDef::key, EcoDef::displayName, "Delay", &EcoDef::specs() },
-        { MolaDef::key, MolaDef::displayName, "Spring reverb", &MolaDef::specs() },
+        { DoublerDef::key, "Shadow", "Doubler", &DoublerDef::specs() },
+        { EchoDef::key, "Echo", "Delay", &EchoDef::specs() },
+        { SpringDef::key, "Coil", "Spring reverb", &SpringDef::specs() },
+        { DistortionDef::key, "Recoil", "Distortion", &DistortionDef::specs() },
+        { ModulationDef::key, "Ripple", "Modulation", &ModulationDef::specs() },
+        { TremoloDef::key, "Pulse", "Tremolo", &TremoloDef::specs() },
+        { WahDef::key, "Throat", "Wah and filter", &WahDef::specs() },
+        { OctaveDef::key, "Octave", "Octaver", &OctaveDef::specs() },
+        { AmbienceDef::key, "Cloud", "Ambient reverb", &AmbienceDef::specs() },
     } };
     return list;
+}
+
+//==============================================================================
+// O que está montado: os blocos presentes, na ordem do sinal. O compressor e o amplificador estão sempre lá;
+// a pedaleira tem oito lugares.
+using Chain = std::vector<int>;
+constexpr int maxPedals = 8;
+inline bool isPedal (int unit) { return unit != comp && unit != amp; }
+inline Chain defaultChain() { return { comp, fuzz, drive, amp, doubler, echo, spring }; }
+inline bool contains (const Chain& c, int unit) { return std::find (c.begin(), c.end(), unit) != c.end(); }
+inline int numPedals (const Chain& c) { return static_cast<int> (std::count_if (c.begin(), c.end(), isPedal)); }
+
+inline bool isValidChain (const Chain& c)
+{
+    std::array<bool, numUnits> seen {};
+    for (int u : c)
+    {
+        if (u < 0 || u >= numUnits || seen[static_cast<std::size_t> (u)])
+            return false;
+        seen[static_cast<std::size_t> (u)] = true;
+    }
+    return seen[comp] && seen[amp] && numPedals (c) <= maxPedals;
+}
+
+// Põe um pedal no lugar de costume: antes do primeiro que normalmente viria depois dele.
+inline Chain withPedal (Chain c, int unit)
+{
+    const auto usual = defaultOrder();
+    const auto rank = [&usual] (int u) { return std::find (usual.begin(), usual.end(), u) - usual.begin(); };
+    auto at = c.end();
+    while (at != c.begin() && rank (*std::prev (at)) > rank (unit))
+        --at;
+    c.insert (at, unit);
+    return c;
 }
 
 inline juce::String onId (int unit) { return juce::String (unitInfo()[static_cast<std::size_t> (unit)].key) + "_on"; }

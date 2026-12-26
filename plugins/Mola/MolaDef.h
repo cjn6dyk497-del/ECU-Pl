@@ -9,7 +9,7 @@ struct MolaDef
     using Params = mola::Params;
     static constexpr bool oversample = false;
     static constexpr const char* key = "mola";
-    static constexpr const char* displayName = "Mola";
+    static constexpr const char* displayName = "Coil";
     static constexpr const char* subtitle = "spring reverb";
     static constexpr int index = 5; // posição em rig::Pedal
     static constexpr bool isAmp = false;

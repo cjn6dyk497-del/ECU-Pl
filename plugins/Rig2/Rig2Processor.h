@@ -42,11 +42,11 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
-    // Ordem da cadeia (thread da janela). Salva junto com o projeto.
-    rig2::Order getOrder() const;
-    void setOrder (const rig2::Order&);
-    static juce::String orderToString (const rig2::Order&);
-    static rig2::Order orderFromString (const juce::String&);
+    // Os blocos montados, na ordem do sinal (thread da janela). Salvo junto com o projeto.
+    rig2::Chain getChain() const;
+    void setChain (const rig2::Chain&);
+    static juce::String chainToString (const rig2::Chain&);
+    static rig2::Chain chainFromString (const juce::String&); // texto vazio ou inválido: a cadeia de fábrica
 
     // Medidores: o maior valor desde a última leitura.
     float takeInputPeak() { return inputPeak.exchange (0.0f); }
@@ -88,7 +88,7 @@ private:
     std::atomic<float>* bypass = nullptr;
     juce::SmoothedValue<float> width { 1.0f }, outputGain { 1.0f };
     std::vector<float> scratch;
-    std::atomic<juce::uint32> packedOrder { 0 };
+    std::atomic<juce::uint64> packedChain { 0 };
     std::atomic<float> inputPeak { 0.0f }, outputPeak { 0.0f }, reduction { 0.0f }, gateLevel { 1.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Rig2Processor)

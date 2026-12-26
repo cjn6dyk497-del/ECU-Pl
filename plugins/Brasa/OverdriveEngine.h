@@ -16,7 +16,8 @@ namespace brasa
 
 // Variações: Suave (pouco ganho, quase transparente), Clássico (realce de médios,
 // o overdrive de sempre) e Quente (mais ganho, mais médios, dois estágios).
-enum Mode { smooth = 0, classic = 1, hot = 2 };
+// Só no Rig 2: Clear (o som direto junto com o saturado), Tweed (amplificador pequeno no talo) e Boost (só volume, quase limpo).
+enum Mode { smooth = 0, classic = 1, hot = 2, clear = 3, tweed = 4, boost = 5 };
 
 struct Params
 {
@@ -62,9 +63,13 @@ public:
         x = midBump.process (x);
 
         // Saturação suave com leve assimetria (gera harmônicos pares, mais "quente").
-        x = std::tanh (g * x + bias) - std::tanh (bias);
+        x = params.mode == boost ? 2.5 * std::tanh (0.4 * g * x) : std::tanh (g * x + bias) - std::tanh (bias);
         if (params.mode == hot) // segundo estágio
             x = std::tanh (1.8 * x) / std::tanh (1.8);
+        else if (params.mode == tweed) // a válvula de saída cede e abafa
+            x = 1.1 * std::tanh (1.4 * x - 0.2) + 0.2171;
+        else if (params.mode == clear)
+            x = 0.62 * x + 1.1 * input;
 
         x = fizz.process (x);
         x = toneHigh.process (toneLow.process (x));
@@ -80,12 +85,12 @@ private:
             tight.highPass (fs, params.tightHz);
             appliedTight = params.tightHz;
         }
-        const int mode = std::clamp (params.mode, 0, 2);
+        const int mode = std::clamp (params.mode, 0, 5);
         if (force || params.mode != appliedMode)
         {
-            static constexpr double bumpHz[] = { 1000.0, 800.0, 650.0 }, bumpQ[] = { 0.7, 0.8, 0.9 },
-                                    bumpDb[] = { 3.0, 6.0, 8.0 }, fizzHz[] = { 8000.0, 6500.0, 5200.0 },
-                                    biases[] = { 0.05, 0.15, 0.3 };
+            static constexpr double bumpHz[] = { 1000.0, 800.0, 650.0, 900.0, 420.0, 1000.0 }, bumpQ[] = { 0.7, 0.8, 0.9, 0.5, 0.6, 0.7 },
+                                    bumpDb[] = { 3.0, 6.0, 8.0, 1.5, 4.0, 0.0 }, fizzHz[] = { 8000.0, 6500.0, 5200.0, 9500.0, 4300.0, 16000.0 },
+                                    biases[] = { 0.05, 0.15, 0.3, 0.05, 0.4, 0.0 };
             midBump.peak (fs, bumpHz[mode], bumpQ[mode], bumpDb[mode]);
             fizz.lowPass (fs, fizzHz[mode]);
             bias = biases[mode];
@@ -100,7 +105,7 @@ private:
             appliedTone = params.tone;
         }
 
-        static constexpr double minDb[] = { 0.0, 0.0, 6.0 }, rangeDb[] = { 26.0, 40.0, 44.0 }, trimDb[] = { -1.0, -3.0, -5.0 };
+        static constexpr double minDb[] = { 0.0, 0.0, 6.0, 6.0, 4.0, 0.0 }, rangeDb[] = { 26.0, 40.0, 44.0, 34.0, 38.0, 20.0 }, trimDb[] = { -1.0, -3.0, -5.0, -4.0, -5.0, 0.0 };
         drive.setTarget (dsp::dbToGain (minDb[mode] + rangeDb[mode] * std::clamp (params.drive, 0.0f, 1.0f)));
         // Compensa um pouco o volume: mais ganho satura e "achata", então baixa o nível.
         level.setTarget (dsp::dbToGain (params.levelDb + trimDb[mode]));

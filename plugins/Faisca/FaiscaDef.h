@@ -9,7 +9,7 @@ struct FaiscaDef
     using Params = faisca::Params;
     static constexpr bool oversample = true;
     static constexpr const char* key = "faisca";
-    static constexpr const char* displayName = "Fa\xc3\xadsca";
+    static constexpr const char* displayName = "Crackle";
     static constexpr const char* subtitle = "fuzz";
     static constexpr int index = 0; // posição em rig::Pedal
     static constexpr bool isAmp = false;

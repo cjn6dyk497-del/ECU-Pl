@@ -1,5 +1,6 @@
 # Rig 2: o equipamento dentro dos lugares, e as peças de frente para a parte de baixo da janela.
 #   python rig2.py cena <lugar> [largura] [amostras]   -> fundo e camadas (cabeçotes, caixas, microfones, pedais apagados)
+#   python rig2.py placas <lugar> [largura] [amostras] -> só a pedaleira, vazia e com cada pedal nos oito lugares (sobre o fundo de 'cena')
 #   python rig2.py pecas [amostras]                    -> cabeçotes, compressor e pedais de frente, sem knobs, e as tiras de knobs
 # Grava em $RIG2_DST (padrão: plugins/Rig2/assets). O lugar vem do script dele, sem mudanças.
 import sys, os, math, random, json, time
@@ -9,7 +10,7 @@ import numpy as np, bpy
 from mathutils import Vector, Matrix
 import rlib as R, equipamentos as E, captacao as C, objetos as O
 DST=os.environ.get('RIG2_DST',os.path.join(AQUI,'../../plugins/Rig2/assets')); TMP=os.environ.get('RIG2_TMP','/tmp/rig2'); os.makedirs(DST,exist_ok=True); os.makedirs(TMP,exist_ok=True)
-CABECAS=('original','american','british','modern','boutique'); CAIXAS=('classic','modern','open','tweed','tens'); MICS=('dynamic','ribbon','condenser','tube'); PEDAIS=('faisca','brasa','dobra','eco','mola')
+CABECAS=('original','american','british','modern','boutique'); CAIXAS=('classic','modern','open','tweed','tens'); MICS=('dynamic','ribbon','condenser','tube'); PEDAIS=('faisca','brasa','dobra','eco','mola','coice','onda','pulso','goela','oitava','nuvem')
 TOPO=.762                                      # todas as caixas acabam nesta altura: o cabeçote não muda de lugar
 # origem do equipamento na sala (x, y), giro, e olho e alvo da câmera em relação a ela; exposição
 OLHO,ALVO_CAM=(.38,-3.0,1.62),(.36,-.16,.44)
@@ -89,15 +90,16 @@ def retangulo(objs,rx,ry,folga=10):
 def visivel(objs,sim):
     for o in objs:
         if o.type!='LIGHT': o.visible_camera=sim
-def cena(nome,rx=1920,spp=96,tudo=True,padrao=('classic','original','dynamic')):
+def cena(nome,rx=1920,spp=96,tudo=True,padrao=('classic','original','dynamic'),so_placas=False):
     ry=round(rx*454/1280); lugar(nome); (x,y),giro,olho,alvo,exp=LUGARES[nome]; sala=list(bpy.data.objects); M=Matrix.Translation((x,y,0))@Matrix.Rotation(giro,4,'Z'); random.seed(7)
     limpa(M,(((-.75,-1.9,.02),(1.45,.75,1.35)),((-.6,-3.6,.4),(1.3,-1.8,1.7))),sala)
     fixo=novos(E.tapete,2.7,1.9,(.36,-.62,0)) if nome!='livingroom' else []
-    # rack e pedaleira em duas versões, acesa e apagada, iguais no resto
+    # rack em duas versões, aceso e apagado, igual no resto; a pedaleira tem oito vagas e um grupo de pedais iguais por tipo
     def par(f): random.seed(11); a=novos(f,True); random.seed(11); return a,novos(f,False)
-    rack,rack0=par(lambda on:E.rack((.93,.05,0),-.16,on)); placa,placa0=par(lambda on:E.pedaleira(PEDAIS,(.72,-.52,.012),-.06,1.0,acesos=[on]*5)); fixo+=rack+placa+rack0+placa0
-    for o in rack0+placa0: o.hide_render=True
-    cx={q:caixa(q) for q in (CAIXAS if tudo else padrao[:1])}; cb={q:novos(E.cabecote,q,(0,.03,TOPO)) for q in (CABECAS if tudo else padrao[1:2])}; mc={q:mic(q) for q in (MICS if tudo else padrao[2:])}
+    rack,rack0=par(lambda on:E.rack((.93,.05,0),-.16,on))
+    antes=set(bpy.data.objects); base,grupo,MP=E.pedaleira8(PEDAIS if tudo or so_placas else PEDAIS[:1],(.80,-.52,.012),-.06); todos_p=[o for v in grupo.values() for o in v]; fixo+=rack+rack0+[o for o in bpy.data.objects if o not in antes]
+    for o in rack0+(todos_p if tudo or so_placas else []): o.hide_render=True
+    cx={q:caixa(q) for q in (CAIXAS if tudo and not so_placas else padrao[:1])}; cb={q:novos(E.cabecote,q,(0,.03,TOPO)) for q in (CABECAS if tudo and not so_placas else padrao[1:2])}; mc={q:mic(q) for q in (MICS if tudo and not so_placas else padrao[2:])}
     todos=fixo+[o for g in (cx,cb,mc) for v in g.values() for o in v]; ajusta(todos,M)
     camera(M,olho,alvo,3.0,LENTE[nome])
     # uma luz suave de cima, para o equipamento não sumir no escuro do lugar
@@ -112,11 +114,26 @@ def cena(nome,rx=1920,spp=96,tudo=True,padrao=('classic','original','dynamic')):
     # fundo: o equipamento padrão só deixa a sombra e o reflexo
     usa(**padrao); troca=[o for g in grupos.values() for v in g.values() for o in v]; visivel(troca,False)
     for o in mc['dynamic']: o.hide_render=True                    # a sombra do microfone é desenhada na hora, porque ele anda
-    configura(rx,ry,spp,exp); foto(nome); k=1280/rx
-    info['pedais']=[[round(v*k,1) for v in retangulo([o],rx,ry,3)] for o in placa[:5]]; info['rack']=[round(v*k,1) for v in retangulo(rack,rx,ry,0)]
-    for o in rack+placa: o.hide_render=True
-    for o in rack0+placa0: o.hide_render=False
-    for n,g in (('pedais',placa0),('rack',rack0)): c=retangulo(g,rx,ry); info[n+'-off']=c; foto('%s-%s-off'%(nome,n),c)
+    configura(rx,ry,spp,exp); k=1280/rx
+    def ponto(p):
+        from bpy_extras.object_utils import world_to_camera_view as f
+        q=f(R.sc,R.sc.camera,M@MP@Vector(p)); return [round(q.x*rx*k,2),round((1-q.y)*ry*k,2)]
+    # a pedaleira: retrato vazio e um com cada pedal repetido nas oito vagas; as divisas dizem onde cortar
+    c=retangulo(base+todos_p,rx,ry); placas=dict(corte=c,divisas=[ponto((E.vaga(i)-E.PASSO/2,y,.024)) for i in range(E.VAGAS+1) for y in (-.12,.075)],luzes=[[ponto((E.vaga(i)-lx,-.030-.0455,E.PH+.005)) for lx in (.0235,.031)] for i in range(E.VAGAS)],pedais=[ponto((E.vaga(i),-.030+y,z)) for i in range(E.VAGAS) for y,z in ((-.066,0),(.066,.038))])
+    if so_placas:
+        foto(nome+'-placa-vazia',c)
+        for t,g in grupo.items():
+            for o in todos_p: o.hide_render=o not in g
+            foto('%s-placa-%s'%(nome,t),c)
+        for o in todos_p: o.hide_render=True
+        cr=retangulo(rack0,rx,ry); placas['rack']=cr; foto(nome+'-rack',cr)
+        for o in rack: o.hide_render=True
+        for o in rack0: o.hide_render=False
+        foto(nome+'-rack-off',cr); json.dump(placas,open(os.path.join(TMP,nome+'-placas.json'),'w')); return
+    foto(nome); info['rack']=[round(v*k,1) for v in retangulo(rack,rx,ry,0)]
+    for o in rack: o.hide_render=True
+    for o in rack0: o.hide_render=False
+    for n,g in (('rack',rack0),): c=retangulo(g,rx,ry); info[n+'-off']=c; foto('%s-%s-off'%(nome,n),c)
     resto=[o for o in bpy.data.objects if o not in troca and o.type!='LIGHT']
     R.sc.render.film_transparent=True; configura(rx,ry,spp,exp,True); visivel(resto,False)
     for g,d in grupos.items():
@@ -182,3 +199,4 @@ if __name__=='__main__':
     if a[0]=='pecas': pecas(int(a[1]) if len(a)>1 else 64,a[2:] or None)
     if a[0]=='prova': cena(a[1],int(a[2]) if len(a)>2 else 800,int(a[3]) if len(a)>3 else 16,False,tuple(a[4:7]) if len(a)>6 else ('classic','original','dynamic'))
     if a[0]=='cena': cena(a[1],int(a[2]) if len(a)>2 else 1600,int(a[3]) if len(a)>3 else 32)
+    if a[0]=='placas': cena(a[1],int(a[2]) if len(a)>2 else 1600,int(a[3]) if len(a)>3 else 32,so_placas=True)

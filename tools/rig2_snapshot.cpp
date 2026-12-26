@@ -41,7 +41,7 @@ using rig2::ui::valueOf;
 
 void apply (Rig2Processor& p, const rig2::RigPreset& preset)
 {
-    rig2::applyPreset (p.state, preset, [&p] (const juce::String& order) { p.setOrder (Rig2Processor::orderFromString (order)); });
+    rig2::applyPreset (p.state, preset, [&p] (const juce::String& chain) { p.setChain (Rig2Processor::chainFromString (chain)); });
 }
 
 // Guitarra simulada: acordes e notas soltas em cordas dedilhadas.
@@ -125,8 +125,14 @@ void numbers()
     {
         plain.push_back (r.values);
         check (names.insert (utf8 (r.values.name)).second, juce::String ("nome repetido: ") + r.values.name);
-        if (r.order != nullptr)
-            check (Rig2Processor::orderToString (Rig2Processor::orderFromString (r.order)) == r.order, juce::String ("ordem invalida: ") + r.values.name);
+        if (r.chain != nullptr)
+            check (Rig2Processor::chainToString (Rig2Processor::chainFromString (r.chain)) == r.chain, juce::String ("cadeia invalida: ") + r.values.name);
+        // Todo pedal que o preset liga está na pedaleira.
+        const auto chain = Rig2Processor::chainFromString (r.chain != nullptr ? r.chain : "");
+        for (int u = 0; u < rig2::numUnits; ++u)
+            for (const auto& [id, value] : r.values.values)
+                if (rig2::onId (u) == id && value > 0.5f)
+                    check (rig2::contains (chain, u), juce::String (r.values.name) + ": liga um pedal que nao esta na pedaleira");
     }
     const auto wrong = presets::validate (p.state, plain);
     check (wrong.isEmpty(), wrong);
@@ -208,15 +214,19 @@ void numbers()
 
     // Projeto salvo e reaberto: valores, ordem, layout e nome do preset.
     apply (p, rig2::factoryPresets()[2]);
-    rig2::Order order { rig2::echo, rig2::fuzz, rig2::amp, rig2::comp, rig2::spring, rig2::drive, rig2::doubler };
-    p.setOrder (order);
+    const rig2::Chain chain { rig2::echo, rig2::dist, rig2::amp, rig2::comp, rig2::ambience, rig2::drive, rig2::wah };
+    p.setChain (chain);
     skin::storeSkin (p.state, skin::tweed);
     setValue (p.state, "amp_gain", 7.3f);
+    p.setChain ({ rig2::comp, rig2::amp, rig2::amp });
+    p.setChain ({ rig2::comp, rig2::fuzz });
+    p.setChain ({ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 });
+    check (p.getChain() == chain, "cadeia repetida, sem amplificador ou com nove pedais e recusada");
     juce::MemoryBlock saved;
     p.getStateInformation (saved);
     auto other = std::make_unique<Rig2Processor>();
     other->setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
-    check (other->getOrder() == order && skin::loadSkin (other->state) == skin::tweed && std::abs (valueOf (other->state, "amp_gain") - 7.3f) < 0.01f, "projeto salvo e reaberto");
+    check (other->getChain() == chain && skin::loadSkin (other->state) == skin::tweed && std::abs (valueOf (other->state, "amp_gain") - 7.3f) < 0.01f, "projeto salvo e reaberto");
     check (other->state.state.getProperty (presets::nameProperty).toString() == rig2::factoryPresets()[2].values.name, "nome do preset no projeto");
 }
 
@@ -264,15 +274,24 @@ double differenceBetween (const juce::Image& a, const juce::Image& b, juce::Rect
 
 void pictures (const juce::File& out)
 {
-    struct Shot { const char* name; int preset, skin, page; };
-    static constexpr Shot shots[] { { "rig2-workshop-amp", 0, 0, 2 }, { "rig2-workshop-pedals", 21, 0, 1 }, { "rig2-studio-comp", 6, 1, 0 }, { "rig2-studio-cab", 14, 1, 3 }, { "rig2-tweed-room", 9, 2, 4 }, { "rig2-tweed-amp", 4, 2, 2 }, { "rig2-studio-warehouse", 15, 1, 2 }, { "rig2-workshop-club", 12, 0, 2 } };
+    struct Shot { const char* name; const char* preset; int skin, page; };
+    static constexpr Shot shots[] { { "rig2-workshop-amp", "Plug and Play", 0, 2 }, { "rig2-workshop-pedals", "Fuzz Hero", 0, 1 }, { "rig2-studio-comp", "Funk Snap", 1, 0 }, { "rig2-studio-cab", "British Stack", 1, 3 },
+                                    { "rig2-tweed-room", "Living Room Blues", 2, 4 }, { "rig2-tweed-amp", "Glass Clean", 2, 2 }, { "rig2-studio-warehouse", "Warehouse Riff", 1, 2 }, { "rig2-workshop-club", "Club Rock", 0, 2 },
+                                    { "rig2-workshop-board", "Shimmer Fields", 0, 5 }, { "rig2-studio-pedals", "Chopped Neon", 1, 1 }, { "rig2-tweed-pedals", "Synth Bass", 2, 1 }, { "rig2-tweed-board", "Parked Wah Solo", 2, 5 } };
     for (const auto& s : shots)
     {
         Rig2Processor p;
-        apply (p, rig2::factoryPresets()[static_cast<std::size_t> (s.preset)]);
+        bool found = false;
+        for (const auto& preset : rig2::factoryPresets())
+            if (juce::String (preset.values.name) == s.preset)
+            {
+                apply (p, preset);
+                found = true;
+            }
+        check (found, juce::String ("preset da foto: ") + s.preset);
         skin::storeSkin (p.state, s.skin);
         p.state.state.setProperty ("page", s.page, nullptr);
-        p.state.state.setProperty ("hintSeen", s.preset != 0, nullptr);
+        p.state.state.setProperty ("hintSeen", juce::String (s.preset) != "Plug and Play", nullptr);
         Window w (p);
         save (w.shot (1.5f), out.getChildFile (juce::String (s.name) + ".png"));
     }
@@ -297,7 +316,7 @@ void window()
     // Cada escolha muda o parâmetro e o desenho.
     auto before = w.shot();
     struct Pick { const char* open; const char* title; const char* id; float value; bool inScene; };
-    static constexpr Pick picks[] { { "Original head", "British", "amp_head", 2, true }, { nullptr, "Lead", "amp_channel", 2, false }, { "4x12 Classic cabinet", "2x12 Open Back", "amp_cab", 2, true }, { nullptr, "Tube", "amp_mic", 3, true }, { "Punho compressor", "FET", "punho_mode", 1, false }, { nullptr, "Next place", "room_place", 1, true } };
+    static constexpr Pick picks[] { { "Original head", "British", "amp_head", 2, true }, { nullptr, "Lead", "amp_channel", 2, false }, { "4x12 Classic cabinet", "2x12 Open Back", "amp_cab", 2, true }, { nullptr, "Tube", "amp_mic", 3, true }, { "Grip compressor", "FET", "punho_mode", 1, false }, { nullptr, "Next place", "room_place", 1, true } };
     for (const auto& k : picks)
     {
         if (k.open != nullptr)
@@ -312,14 +331,50 @@ void window()
     click (e, utf8 (rig2::unitInfo()[rig2::fuzz].name) + " footswitch");
     check (valueOf (p.state, "faisca_on") > 0.5f, "chave de pe liga o pedal");
 
+    // A pedaleira: pôr, trocar de versão, tirar, encher.
+    click (e, "Add a pedal");
+    before = w.shot();
+    click (e, "Cloud");
+    check (rig2::contains (p.getChain(), rig2::ambience) && p.getChain().back() == rig2::ambience && valueOf (p.state, "nuvem_on") > 0.5f, "o pedal novo entra ligado, no fim da cadeia");
+    check (differenceBetween (before, w.shot(), scene) > 0.02, "o pedal novo aparece na foto");
+    click (e, "Throat");
+    check (p.getChain().front() == rig2::wah, "o wah entra no comeco");
+    click (e, "Recoil");
+    check (rig2::numPedals (p.getChain()) == rig2::maxPedals, "pedaleira cheia");
+    auto* extra = findTitled<juce::Button> (e, "Pulse");
+    check (extra != nullptr && ! extra->isEnabled(), "cheia: nao entra mais nenhum");
+    click (e, "Crackle");
+    check (! rig2::contains (p.getChain(), rig2::fuzz), "clicar no pedal aceso tira da pedaleira");
+    p.state.state.setProperty ("page", 1, nullptr);
+    {
+        Window v (p);
+        auto& f = *v.editor;
+        click (f, "Recoil"); // na foto
+        before = v.shot();
+        for (int i = 1; i <= 6; ++i)
+        {
+            click (f, "Recoil voicing");
+            check (juce::roundToInt (valueOf (p.state, "coice_mode")) == i % 6, "a chavinha passa pelas seis versoes");
+        }
+        click (f, "Remove Recoil");
+        check (! rig2::contains (p.getChain(), rig2::dist) && findTitled<juce::Button> (f, "Remove Recoil") == nullptr, "tirar pelo x");
+        for (int u : p.getChain())
+            if (rig2::isPedal (u))
+                click (f, "Remove " + utf8 (rig2::unitInfo()[static_cast<std::size_t> (u)].name));
+        check (rig2::numPedals (p.getChain()) == 0, "pedaleira vazia");
+        click (f, "Add pedals");
+    }
+
     // Todos os controles de todas as páginas: dentro da janela, com nome e com ajuda.
     int controls = 0;
-    for (int page = 0; page < 5; ++page)
-        for (int head = 0; head < (page == 2 ? 5 : 1); ++head)
+    for (int page = 0; page < 6; ++page)
+        for (int head = 0; head < (page == 2 ? 5 : (page == 1 ? 2 : 1)); ++head)
         {
             Rig2Processor q;
             q.state.state.setProperty ("page", page, nullptr);
             setValue (q.state, "amp_head", static_cast<float> (head));
+            if (head % 2 == 1)
+                q.setChain ({ 0, 3, 7, 8, 9, 10, 11, 12 });
             Window v (q);
             std::function<void (juce::Component&)> visit = [&] (juce::Component& c) {
                 for (auto* child : c.getChildren())

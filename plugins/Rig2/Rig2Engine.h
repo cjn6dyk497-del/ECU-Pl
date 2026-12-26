@@ -1,7 +1,7 @@
 #pragma once
 
-// Rig 2 - a cadeia inteira de guitarra: gate na entrada e sete blocos em qualquer ordem
-// (Punho, Faísca, Brasa, amplificador com caixa e microfone, Dobra, Eco e Mola).
+// Rig 2 - a cadeia inteira de guitarra: gate na entrada e treze blocos em qualquer ordem
+// (compressor, onze pedais e o amplificador com caixa e microfone).
 //
 // - Ligar, desligar e trocar cabeçote, canal, caixa ou microfone passa sem estalo.
 // - Bloco desligado e já calado não gasta processamento.
@@ -20,15 +20,19 @@
 #include "../Valvula/AmpEngine.h"
 #include "Cabinet.h"
 #include "CompEngine.h"
+#include "DrivePedals.h"
+#include "MotionPedals.h"
+#include "SpacePedals.h"
 
 namespace rig2
 {
 
-enum Unit { comp = 0, fuzz, drive, amp, doubler, echo, spring, numUnits };
+enum Unit { comp = 0, fuzz, drive, amp, doubler, echo, spring, dist, mod, trem, wah, octave, ambience, numUnits };
 
 using Order = std::array<int, numUnits>;
 
-inline Order defaultOrder() { return { comp, fuzz, drive, amp, doubler, echo, spring }; }
+// O lugar de costume de cada um na cadeia.
+inline Order defaultOrder() { return { wah, comp, octave, fuzz, dist, drive, amp, mod, trem, doubler, echo, spring, ambience }; }
 
 inline bool isValidOrder (const Order& o)
 {
@@ -62,7 +66,13 @@ struct Settings
     dobra::Params doubler;
     eco::Params echo;
     mola::Params spring;
-    std::array<bool, numUnits> on { false, false, true, true, false, false, false };
+    coice::Params dist;
+    onda::Params mod;
+    pulso::Params trem;
+    goela::Params wah;
+    oitava::Params octave;
+    nuvem::Params ambience;
+    std::array<bool, numUnits> on { false, false, true, true };
     Order order = defaultOrder();
 };
 
@@ -268,11 +278,17 @@ public:
             fuzzes[c].prepare (fs);
             drives[c].prepare (fs);
             amps[c].prepare (fs);
-            echoes[c].prepare (fs);
+            echoes[c].prepare (fs, true, static_cast<int> (c));
             springs[c].prepare (fs, static_cast<int> (c));
+            distortions[c].prepare (fs);
+            octaves[c].prepare (fs);
         }
         compressor.prepare (fs);
         doublerEngine.prepare (fs);
+        modulation.prepare (fs);
+        tremolo.prepare (fs);
+        filter.prepare (fs);
+        cloud.prepare (fs);
         gate.prepare (fs);
         input.prepare (fs);
         for (auto& d : dry)
@@ -283,6 +299,8 @@ public:
 
     void reset()
     {
+        for (int u = 0; u < numUnits; ++u)
+            modes[static_cast<std::size_t> (u)] = modeOf (settings, u);
         applySettings();
         for (std::size_t c = 0; c < 2; ++c)
         {
@@ -291,12 +309,18 @@ public:
             amps[c].reset();
             echoes[c].reset();
             springs[c].reset();
+            distortions[c].reset();
+            octaves[c].reset();
         }
         compressor.reset();
         doublerEngine.reset();
+        modulation.reset();
+        tremolo.reset();
+        filter.reset();
+        cloud.reset();
         gate.reset();
         input.snap();
-        twin = { true, true, true, true, true, true, true };
+        twin.fill (true);
         snapGains();
         snapNext = true;
     }
@@ -343,15 +367,78 @@ private:
 
     void applySettings()
     {
+        // Trocar a versão de um pedal: ele sai, troca calado e volta (10 ms cada). Parado, troca na hora.
+        for (int u = 0; u < numUnits; ++u)
+            if (gain[static_cast<std::size_t> (u)] == 0.0)
+                swapMode (u);
+        applyParams();
+    }
+
+    static int modeOf (const Settings& s, int unit)
+    {
+        switch (unit)
+        {
+            case fuzz:     return s.fuzz.mode;
+            case drive:    return s.drive.mode;
+            case doubler:  return s.doubler.mode;
+            case echo:     return s.echo.mode;
+            case spring:   return s.spring.mode;
+            case dist:     return s.dist.mode;
+            case mod:      return s.mod.mode;
+            case trem:     return s.trem.mode;
+            case wah:      return s.wah.mode;
+            case octave:   return s.octave.mode;
+            case ambience: return s.ambience.mode;
+            default:       return 0; // o compressor e o amplificador trocam sozinhos
+        }
+    }
+
+    bool changingMode (int unit) const { return modes[static_cast<std::size_t> (unit)] != modeOf (settings, unit); }
+
+    void swapMode (int unit)
+    {
+        auto& now = modes[static_cast<std::size_t> (unit)];
+        const int wanted = modeOf (settings, unit), old = now;
+        if (old == wanted)
+            return;
+        now = wanted;
+        applyParams();
+        // O que ficou na memória foi feito com outros tempos: recomeça vazio.
+        switch (unit)
+        {
+            case fuzz:     for (auto& e : fuzzes) e.reset(); break;
+            case drive:    for (auto& e : drives) e.reset(); break;
+            case doubler:  doublerEngine.reset(); doublerEngine.setParams (settings.doubler); break;
+            case echo:     if (std::max (old, wanted) > eco::digital) for (auto& e : echoes) e.reset(); break;
+            case spring:   for (auto& e : springs) e.reset(); break;
+            case dist:     for (auto& e : distortions) e.reset(); break;
+            case mod:      modulation.reset(); break;
+            case trem:     tremolo.reset(); break;
+            case wah:      filter.reset(); break;
+            case octave:   for (auto& e : octaves) e.reset(); break;
+            case ambience: cloud.reset(); break;
+            default:       break;
+        }
+    }
+
+    void applyParams()
+    {
         input.setTarget (dsp::dbToGain (settings.inputDb));
         gate.setAmount (settings.gate);
+        const auto with = [this] (auto params, int unit) { params.mode = modes[static_cast<std::size_t> (unit)]; return params; };
+        for (auto& e : distortions) e.setParams (with (settings.dist, dist));
+        for (auto& e : octaves) e.setParams (with (settings.octave, octave));
+        modulation.setParams (with (settings.mod, mod));
+        tremolo.setParams (with (settings.trem, trem));
+        filter.setParams (with (settings.wah, wah));
+        cloud.setParams (with (settings.ambience, ambience));
         compressor.setParams (settings.comp);
-        for (auto& e : fuzzes) e.setParams (settings.fuzz);
-        for (auto& e : drives) e.setParams (settings.drive);
+        for (auto& e : fuzzes) e.setParams (with (settings.fuzz, fuzz));
+        for (auto& e : drives) e.setParams (with (settings.drive, drive));
         for (auto& e : amps) e.setSettings (settings.amp);
-        for (auto& e : echoes) e.setParams (settings.echo);
-        for (auto& e : springs) e.setParams (settings.spring);
-        doublerEngine.setParams (settings.doubler);
+        for (auto& e : echoes) e.setParams (with (settings.echo, echo));
+        for (auto& e : springs) e.setParams (with (settings.spring, spring));
+        doublerEngine.setParams (with (settings.doubler, doubler));
     }
 
     template <typename Engine>
@@ -378,11 +465,25 @@ private:
         }
     }
 
+    // Quando os lados saem diferentes mesmo com a entrada igual.
+    template <typename Engine>
+    void runBoth (int unit, std::array<Engine, 2>& engines, float* left, float* right, int n)
+    {
+        twin[static_cast<std::size_t> (unit)] = false;
+        for (int i = 0; i < n; ++i)
+        {
+            left[i] = engines[0].process (left[i]);
+            right[i] = engines[1].process (right[i]);
+        }
+    }
+
     void processUnit (int unit, float* left, float* right, int n)
     {
         const auto u = static_cast<std::size_t> (unit);
-        const double target = settings.on[u] ? 1.0 : 0.0;
         double g = gain[u];
+        if (g == 0.0)
+            swapMode (unit);
+        const double target = settings.on[u] && ! changingMode (unit) ? 1.0 : 0.0;
         if (g == 0.0 && target == 0.0)
             return;
 
@@ -400,7 +501,18 @@ private:
             case drive:   runMono (unit, drives, left, right, n); break;
             case amp:     runMono (unit, amps, left, right, n); break;
             case doubler: doublerEngine.process (left, right, left, right, n); break;
-            case echo:    runMono (unit, echoes, left, right, n); break;
+            case dist:    runMono (unit, distortions, left, right, n); break;
+            case octave:  runMono (unit, octaves, left, right, n); break;
+            case mod:     modulation.process (left, right, n); break;
+            case trem:    tremolo.process (left, right, n); break;
+            case wah:     filter.process (left, right, n); break;
+            case ambience: cloud.process (left, right, n); break;
+            case echo:
+                if (modes[u] == eco::pingPong)
+                    runBoth (unit, echoes, left, right, n);
+                else
+                    runMono (unit, echoes, left, right, n);
+                break;
             case spring:
                 for (int i = 0; i < n; ++i)
                 {
@@ -438,11 +550,18 @@ private:
     dobra::DoublerEngine doublerEngine;
     std::array<eco::DelayEngine, 2> echoes;
     std::array<mola::SpringEngine, 2> springs;
+    std::array<coice::Engine, 2> distortions;
+    std::array<oitava::Engine, 2> octaves;
+    onda::Engine modulation;
+    pulso::Engine tremolo;
+    goela::Engine filter;
+    nuvem::Engine cloud;
     Gate gate;
     dsp::Smoother input;
 
     std::array<double, numUnits> gain {};
     std::array<bool, numUnits> twin {};
+    std::array<int, numUnits> modes {}; // a versão que está tocando em cada pedal
     std::array<std::vector<float>, 2> dry;
 };
 

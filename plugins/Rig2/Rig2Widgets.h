@@ -168,8 +168,8 @@ public:
     }
     Layout layout = row;
     juce::Image image;
-    float fontSize = 14.0f;
-    bool centred = false, light = false; // light = luzinha de ligado
+    float fontSize = 14.0f, imageWidth = 0.0f; // imageWidth: largura da foto no formato row (0 = pela altura)
+    bool centred = false, light = false, arrow = false; // light = luzinha de ligado; arrow = abre um menu
     juce::String text; // no lugar do nome
 
     void paintButton (juce::Graphics& g, bool over, bool down) override
@@ -206,7 +206,7 @@ public:
         }
         else if (image.isValid())
         {
-            const auto window = space.removeFromLeft (r.getHeight() * 1.15f).reduced (0.0f, 1.5f);
+            const auto window = space.removeFromLeft (imageWidth > 0.0f ? imageWidth : r.getHeight() * 1.15f).reduced (0.0f, 1.5f);
             g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
             g.setOpacity (1.0f);
             g.drawImage (image, window, juce::RectanglePlacement::centred);
@@ -218,6 +218,14 @@ public:
             g.setColour (on ? inkFor (look.accent) : juce::Colours::white.withAlpha (0.35f));
             if (on) g.fillEllipse (dot); else g.drawEllipse (dot.reduced (0.7f), 1.4f);
             space.removeFromLeft (17.0f);
+        }
+        if (arrow)
+        {
+            const auto end = space.removeFromRight (15.0f).getCentre();
+            juce::Path p;
+            p.addTriangle (end.x - 4.5f, end.y - 2.5f, end.x + 4.5f, end.y - 2.5f, end.x, end.y + 3.0f);
+            g.setColour (on ? inkFor (look.accent) : look.accent);
+            g.fillPath (p);
         }
         const auto side = centred || layout == card ? juce::Justification::centred : juce::Justification::centredLeft;
         g.setColour (ink);

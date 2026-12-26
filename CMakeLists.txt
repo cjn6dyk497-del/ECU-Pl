@@ -83,6 +83,7 @@ if(AAX_SDK_PATH)
     list(APPEND GUITAR_FORMATS AAX)
 endif()
 
+# Os nomes que aparecem no DAW são em inglês; o código de 4 letras é a identidade e nunca muda: os projetos salvos dependem dele.
 # add_guitar_plugin(<alvo> <nome> <código de 4 letras> <categoria VST3> <categoria AAX> <fontes...>)
 function(add_guitar_plugin target product code category aax_category)
     juce_add_plugin(${target}
@@ -124,16 +125,16 @@ function(add_guitar_plugin target product code category aax_category)
             juce::juce_recommended_warning_flags)
 endfunction()
 
-add_guitar_plugin(Dobra   "Dobra"   Dob1 Spatial    AAX_ePlugInCategory_Modulation plugins/Dobra/DobraPlugin.cpp)
-add_guitar_plugin(Brasa   "Brasa"   Bra1 Distortion AAX_ePlugInCategory_Harmonic   plugins/Brasa/BrasaPlugin.cpp)
-add_guitar_plugin(Faisca  "Faisca"  Fai1 Distortion AAX_ePlugInCategory_Harmonic   plugins/Faisca/FaiscaPlugin.cpp)
-add_guitar_plugin(Valvula "Valvula" Val1 Distortion AAX_ePlugInCategory_Harmonic   plugins/Valvula/ValvulaPlugin.cpp)
-add_guitar_plugin(Eco     "Eco"     Eco1 Delay      AAX_ePlugInCategory_Delay      plugins/Eco/EcoPlugin.cpp)
-add_guitar_plugin(Mola    "Mola"    Mol1 Reverb     AAX_ePlugInCategory_Reverb     plugins/Mola/MolaPlugin.cpp)
-add_guitar_plugin(Rig     "Rig"     Rig1 Distortion AAX_ePlugInCategory_Harmonic   plugins/Rig/RigProcessor.cpp plugins/Rig/RigEditor.cpp)
-add_guitar_plugin(Coro    "Coro"    Cor1 "Pitch Shift" AAX_ePlugInCategory_PitchShift plugins/Coro/CoroPlugin.cpp plugins/Coro/CoroEditor.cpp)
-add_guitar_plugin(Sala    "Sala"    Sal1 Reverb     AAX_ePlugInCategory_Reverb     plugins/Sala/SalaPlugin.cpp plugins/Sala/SalaEditor.cpp)
-add_guitar_plugin(Rig2    "Rig 2"   Rig2 Distortion AAX_ePlugInCategory_Harmonic   plugins/Rig2/Rig2Processor.cpp plugins/Rig2/Rig2Editor.cpp)
+add_guitar_plugin(Dobra   "Shadow"  Dob1 Spatial       AAX_ePlugInCategory_Modulation  plugins/Dobra/DobraPlugin.cpp)
+add_guitar_plugin(Brasa   "Ember"   Bra1 Distortion    AAX_ePlugInCategory_Harmonic    plugins/Brasa/BrasaPlugin.cpp)
+add_guitar_plugin(Faisca  "Crackle" Fai1 Distortion    AAX_ePlugInCategory_Harmonic    plugins/Faisca/FaiscaPlugin.cpp)
+add_guitar_plugin(Valvula "Valve"   Val1 Distortion    AAX_ePlugInCategory_Harmonic    plugins/Valvula/ValvulaPlugin.cpp)
+add_guitar_plugin(Eco     "Echo"    Eco1 Delay         AAX_ePlugInCategory_Delay       plugins/Eco/EcoPlugin.cpp)
+add_guitar_plugin(Mola    "Coil"    Mol1 Reverb        AAX_ePlugInCategory_Reverb      plugins/Mola/MolaPlugin.cpp)
+add_guitar_plugin(Rig     "Rig"     Rig1 Distortion    AAX_ePlugInCategory_Harmonic    plugins/Rig/RigProcessor.cpp plugins/Rig/RigEditor.cpp)
+add_guitar_plugin(Coro    "Choir"   Cor1 "Pitch Shift" AAX_ePlugInCategory_PitchShift  plugins/Coro/CoroPlugin.cpp plugins/Coro/CoroEditor.cpp)
+add_guitar_plugin(Sala    "Room"    Sal1 Reverb        AAX_ePlugInCategory_Reverb      plugins/Sala/SalaPlugin.cpp plugins/Sala/SalaEditor.cpp)
+add_guitar_plugin(Rig2    "Rig 2"   Rig2 Distortion    AAX_ePlugInCategory_Harmonic    plugins/Rig2/Rig2Processor.cpp plugins/Rig2/Rig2Editor.cpp)
 
 # Imagens dos cenários e dos objetos da Sala (feitas por tools/cenarios).
 file(GLOB SALA_PHOTO_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/plugins/Sala/assets/*.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/Sala/assets/*.png"

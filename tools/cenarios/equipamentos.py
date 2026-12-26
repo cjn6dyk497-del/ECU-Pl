@@ -147,11 +147,17 @@ def plugue(jack,sx):
 # ---- pedais ----
 OURO=(1.0,.62,.10); 
 PEDAIS=dict(
- faisca=dict(nome='FAÍSCA',sub='FUZZ',w=.074,cor=(.50,.31,.045),tx=(.020,.014,.008),est='saia',r=.0088,knobs=(('FUZZ',-1,0,.70),('TONE',1,0,.5),('STARVE',-1,1,.12),('LEVEL',1,1,.68)),desenho='raios',chave=-1,luz=(1,.06,.02)),
- brasa=dict(nome='BRASA',sub='OVERDRIVE',w=.074,cor=(.36,.022,.016),tx=(.80,.74,.62),est='creme',r=.0086,knobs=(('DRIVE',-1,0,.5),('TIGHT',1,0,.45),('TONE',-1,1,.5),('LEVEL',1,1,.66)),desenho='brasa',chave=0,luz=(1,.06,.02)),
- dobra=dict(nome='DOBRA',sub='STEREO DOUBLER',w=.096,cor=(.012,.115,.105),tx=(.72,.80,.74),est='torneado',r=.0068,knobs=(('DETUNE',-1.5,0,.3),('DELAY',-.5,0,.38),('MOTION',.5,0,.3),('WIDTH',1.5,0,.95),('LO CUT',-1.5,1,.55),('HI CUT',-.5,1,.62),('MIX',.5,1,.5),('OUTPUT',1.5,1,.5)),desenho='dobra',chave=-1,luz=(.10,.45,1)),
- eco=dict(nome='ECO',sub='DELAY',w=.096,cor=(.66,.59,.44),tx=(.050,.030,.020),est='saia',r=.0082,knobs=(('TIME',-1,0,.6),('FEEDBACK',0,0,.35),('MIX',1,0,.25),('TONE',-1,1,.4),('MOD',0,1,.2),('OUTPUT',1,1,.5)),desenho='eco',chave=-1,luz=(1,.06,.02)),
- mola=dict(nome='MOLA',sub='SPRING REVERB',w=.096,cor=(.50,.165,.055),tx=(.86,.78,.64),est='creme',r=.0084,knobs=(('MIX',-1,0,.3),('DECAY',0,0,.38),('TONE',1,0,.55),('DRIP',-.5,1,.4),('OUTPUT',.5,1,.5)),desenho='mola',chave=0,luz=(1,.06,.02)))
+ faisca=dict(nome='CRACKLE',sub='FUZZ',w=.074,cor=(.50,.31,.045),tx=(.020,.014,.008),est='saia',r=.0088,knobs=(('FUZZ',-1,0,.70),('TONE',1,0,.5),('STARVE',-1,1,.12),('LEVEL',1,1,.68)),desenho='raios',chave=-1,luz=(1,.06,.02)),
+ brasa=dict(nome='EMBER',sub='OVERDRIVE',w=.074,cor=(.36,.022,.016),tx=(.80,.74,.62),est='creme',r=.0086,knobs=(('DRIVE',-1,0,.5),('TIGHT',1,0,.45),('TONE',-1,1,.5),('LEVEL',1,1,.66)),desenho='brasa',chave=0,luz=(1,.06,.02)),
+ dobra=dict(nome='SHADOW',sub='STEREO DOUBLER',w=.096,cor=(.012,.115,.105),tx=(.72,.80,.74),est='torneado',r=.0068,knobs=(('DETUNE',-1.5,0,.3),('DELAY',-.5,0,.38),('MOTION',.5,0,.3),('WIDTH',1.5,0,.95),('LO CUT',-1.5,1,.55),('HI CUT',-.5,1,.62),('MIX',.5,1,.5),('OUTPUT',1.5,1,.5)),desenho='dobra',chave=-1,luz=(.10,.45,1)),
+ eco=dict(nome='ECHO',sub='DELAY',w=.096,cor=(.66,.59,.44),tx=(.050,.030,.020),est='saia',r=.0082,knobs=(('TIME',-1,0,.6),('FEEDBACK',0,0,.35),('MIX',1,0,.25),('TONE',-1,1,.4),('MOD',0,1,.2),('OUTPUT',1,1,.5)),desenho='eco',chave=-1,luz=(1,.06,.02)),
+ mola=dict(nome='COIL',sub='SPRING REVERB',w=.096,cor=(.50,.165,.055),tx=(.86,.78,.64),est='creme',r=.0084,knobs=(('MIX',-1,0,.3),('DECAY',0,0,.38),('TONE',1,0,.55),('DRIP',-.5,1,.4),('OUTPUT',.5,1,.5)),desenho='mola',chave=0,luz=(1,.06,.02)),
+ coice=dict(nome='RECOIL',sub='DISTORTION',w=.074,cor=(.020,.020,.023),tx=(.86,.79,.66),est='torneado',r=.0086,knobs=(('DRIVE',-1,0,.6),('BODY',1,0,.5),('TONE',-1,1,.5),('LEVEL',1,1,.62)),desenho='coice',chave=-1,luz=(1,.06,.02)),
+ onda=dict(nome='RIPPLE',sub='MODULATION',w=.096,cor=(.026,.060,.27),tx=(.78,.82,.86),est='creme',r=.0082,knobs=(('RATE',-1,0,.35),('DEPTH',0,0,.5),('FEEDBACK',1,0,.3),('TONE',-1,1,.6),('MIX',0,1,.5),('OUTPUT',1,1,.5)),desenho='onda',chave=-1,luz=(.10,.45,1)),
+ pulso=dict(nome='PULSE',sub='TREMOLO',w=.074,cor=(.17,.37,.22),tx=(.012,.026,.016),est='saia',r=.0086,knobs=(('RATE',-1,0,.45),('DEPTH',1,0,.6),('SHAPE',-1,1,.3),('LEVEL',1,1,.62)),desenho='pulso',chave=-1,luz=(1,.06,.02)),
+ goela=dict(nome='THROAT',sub='WAH + FILTER',w=.096,cor=(.15,.028,.21),tx=(.86,.78,.66),est='creme',r=.0084,knobs=(('SENS',-1,0,.55),('RANGE',0,0,.45),('PEAK',1,0,.6),('MIX',-.5,1,1),('LEVEL',.5,1,.6)),desenho='goela',chave=-1,luz=(1,.06,.02)),
+ oitava=dict(nome='OCTAVE',sub='SUB + UP',w=.074,cor=(.30,.31,.33),tx=(.022,.020,.024),est='saia',r=.0086,knobs=(('VOICE',-1,0,.6),('DRY',1,0,.7),('TONE',-1,1,.4),('LEVEL',1,1,.62)),desenho='oitava',chave=-1,luz=(1,.06,.02)),
+ nuvem=dict(nome='CLOUD',sub='AMBIENT REVERB',w=.096,cor=(.17,.38,.54),tx=(.010,.022,.040),est='torneado',r=.0082,knobs=(('MIX',-1,0,.35),('DECAY',0,0,.5),('TONE',1,0,.55),('MOD',-1,1,.3),('PRE',0,1,.2),('OUTPUT',1,1,.5)),desenho='nuvem',chave=-1,luz=(.10,.45,1)))
 PH,PL=.034,.124                      # altura da caixa e comprimento
 def _risco(pts,m,r=.00030,cyclic=False): return tubo(pts,r,m,cyclic)
 def pedal(tipo='brasa',at=(0,0,0),rot=0,aceso=True,valores=None,cor=None,gasto=.5,plugues=True,chave=None,rotulos=True):
@@ -176,6 +182,22 @@ def pedal(tipo='brasa',at=(0,0,0),rot=0,aceso=True,valores=None,cor=None,gasto=.
         for j in range(4): q=.0125+.0030*j; P+=[_risco([pt(s*q*math.cos(a),fy+q*math.sin(a)) for a in [math.radians(-42+84*i/20) for i in range(21)]],t,.00040-.00008*j) for s in (-1,1)]
     elif D=='mola':
         for s in (-1,1): P.append(_risco([pt(s*(.0125+.0115*u)+.0022*math.sin(u*math.pi*10),fy-.0002+.0036*math.cos(u*math.pi*10)-(.0075 if s<0 else -.0) *0) for u in [i/60 for i in range(61)]][:36],t))
+    elif D=='coice':
+        for i in range(7):
+            a=math.pi*(-.06+1.12*i/6); u,v=math.cos(a),math.sin(a); f=lambda k,q:pt(k*u-q*v,fy+k*v+q*u); c=.62 if v>.5 else 1
+            P.append(_risco([f(.0118,0),f(.0118+.0030*c,.0016*c),f(.0118+.0022*c,-.0004),f(.0118+.0058*c,.0004)],t,.00050))
+    elif D=='onda':
+        for s in (-1,1):
+            for j in (-1,0,1): P.append(_risco([pt(s*(.0128+.0120*u),fy+.0042*j+.0014*math.sin(u*math.pi*3+j*.6)) for u in [i/40 for i in range(41)]],t,.00034))
+    elif D=='pulso':
+        for i in range(-6,7): x=i*.0021; P.append(_risco([pt(x,fy+.0128),pt(x,fy+.0128+.0036*(.30+.90*math.cos(i*math.pi/8)**2 if i%2==0 else .20))],t,.00055))
+    elif D=='goela':
+        for j in range(4): q=.0130+.0030*j; P+=[_risco([pt(s*q*math.cos(a),fy+(.0088-.0014*j)*math.sin(a)) for a in [math.radians(-80+160*i/30) for i in range(31)]],t,.00042-.00008*j) for s in (-1,1)]
+    elif D=='oitava':
+        P.append(_risco([pt(.0123*math.cos(a),fy+.0123*math.sin(a)) for a in [2*math.pi*i/64 for i in range(64)]],t,cyclic=True))
+        for i in range(8): b=math.pi/8+i*math.pi/4; P.append(_risco([pt(.0148*math.cos(b+e),fy+.0148*math.sin(b+e)) for e in [-.24+.48*k/8 for k in range(9)]],t,.00040))
+    elif D=='nuvem':
+        for j,q in enumerate((.0122,.0146)): P.append(_risco([pt(q*1.0*math.cos(a)+.0022*abs(math.sin(3.5*a+j))*math.cos(a),fy+(q+.0022*abs(math.sin(3.5*a+j)))*math.sin(a)*(.92 if j else .96)) for a in [math.pi*(-.15+1.30*i/90) for i in range(91)]],t,.00038-.00010*j))
     P+=[cyl((s*w/2,.030,.020),(s*(w/2+.0016),.030,.020),.0075,cromo(),n=32) for s in (-1,1)]
     P+=[cyl((0,PL/2-.001,.020),(0,PL/2+.012,.020),.0048,borracha(),n=24,bv=.0008)]
     if plugues:
@@ -197,6 +219,27 @@ def pedaleira(tipos=('faisca','brasa','dobra','eco','mola'),at=(0,0,0),rot=0,esc
     M=Matrix.Translation(at)@Matrix.Rotation(rot,4,'Z')@Matrix.Scale(esc,4)@Matrix.Translation((0,0,.054))@Matrix.Rotation(incl,4,'X'); monta(O+[base]+C,mw=M)
     pes=[monta([cyl((sx*(W/2-.02),y,-.001),(sx*(W/2-.02),y,z),.010,borracha(),n=24)],mw=Matrix.Translation(at)@Matrix.Rotation(rot,4,'Z')@Matrix.Scale(esc,4))[0] for sx in (-1,1) for y,z in ((-D/2+.03,.020),(D/2-.03,.055))]
     return O+[base]+C+pes,(M@Vector(f(-1,J[0][0])),M@Vector(f(1,J[-1][1])))
+
+PASSO,VAGAS=.110,8                   # a pedaleira grande: oito lugares iguais, para qualquer pedal em qualquer ordem
+def pedaleira8(tipos,at,rot):
+    # devolve a base vazia, um grupo de oito pedais iguais para cada tipo, e a matriz da pedaleira
+    W=PASSO*VAGAS+.05; D=.27; P=[]; al=_m('sarrafo',lambda:mat('sarrafo',(.030,.030,.032),.38,.7)); ve=_m('velcro',lambda:fabric('velcro',(.012,.012,.013),900))
+    for i in range(4): y=-D/2+.006+i*.0675; P+=[bx((-W/2,y,-.012),(W/2,y+.052,-.0022),al,.002),bx((-W/2+.012,y+.006,-.003),(W/2-.012,y+.046,0),ve,.0008)]
+    for s in (-1,1): P.append(bx((s*(W/2+.009)-.009,-D/2-.006,-.032),(s*(W/2+.009)+.009,D/2+.006,.010),nogueira(4,1),.004)); P+=[p for y in (-.09,.09) for p in parafuso((s*(W/2+.018),y,-.010),.0032,Matrix.Rotation(s*math.pi/2,4,'Y'))]
+    base=join(P); M=Matrix.Translation(at)@Matrix.Rotation(rot,4,'Z')@Matrix.Translation((0,0,.054))@Matrix.Rotation(math.radians(9),4,'X'); base.matrix_world=M@base.matrix_world
+    pes=[monta([cyl((sx*(W/2-.02),y,-.001),(sx*(W/2-.02),y,z),.010,borracha(),n=24)],mw=Matrix.Translation(at)@Matrix.Rotation(rot,4,'Z'))[0] for sx in (-1,1) for y,z in ((-D/2+.03,.020),(D/2-.03,.055))]
+    grupos={}
+    for t in tipos:
+        # cabos por cima: saem do fundo do pedal e descem pelo vão dos sarrafos, sem invadir a vaga do lado
+        fios=[cabo([(x,.030,.020),(x,.046,.022),(x*.96,.058,.016),(x*.92,.0655,.001),(x*.9,.0665,-.030)],r) for x,r in ((-.021,.0024),(.021,.0024),(0,.0014))]
+        o=join([pedal(t,(0,-.030,0),0,plugues=False)]+fios); L=[]
+        for i in range(VAGAS):
+            c=o if i==0 else bpy.data.objects.new(o.name,o.data)
+            if i: R.sc.collection.objects.link(c)
+            c.matrix_world=M@Matrix.Translation((vaga(i),(.003 if i%2 else -.002),0))@Matrix.Rotation(((i*7)%5-2)*.005,4,'Z'); L.append(c)
+        grupos[t]=L
+    return [base]+pes,grupos,M
+def vaga(i): return (i-(VAGAS-1)/2)*PASSO
 
 # ---- cabeçotes e caixas ----
 def valvula(x,y,z,h=.085,r=.017,brilho=6):
@@ -220,7 +263,7 @@ def gabinete(w,h,d,z0,m,parede=.022,rq=.018,bv=.004):
     # moldura funda de quinas arredondadas, aberta na frente, com fundo preto
     o=plate(rr(w,h,rq,8,0,z0+h/2),[rr(w-2*parede,h-2*parede,.004,3,0,z0+h/2)],d,m,(0,d/2,0),'xz',bv); return [o,box((-w/2+.01,d-.02,z0+.01),(w/2-.01,d-.012,z0+h-.01),_m('fundo',lambda:mat('fundo',(.010,.010,.010),.8)),0)]
 CABECOTES=dict(
- original=dict(nome='VÁLVULA',sub='TUBE HEAD',casco=('tolex',(.013,.012,.012)),painel=('ouro',(.62,.41,.14)),tx=(.035,.020,.010),est='saia',frente='valvulas',em='baixo',metal='latao',luz=(1,.05,.02),vivo=None),
+ original=dict(nome='VALVE',sub='TUBE HEAD',casco=('tolex',(.013,.012,.012)),painel=('ouro',(.62,.41,.14)),tx=(.035,.020,.010),est='saia',frente='valvulas',em='baixo',metal='latao',luz=(1,.05,.02),vivo=None),
  american=dict(nome='AMERICAN',sub='CLEAN HEAD',casco=('tolex',(.085,.165,.150)),painel=('prata',(.60,.60,.60)),tx=(.03,.03,.035),est='creme',frente=((.44,.34,.19),(.25,.17,.08)),em='cima',metal='cromo',luz=(.15,.55,1),vivo=(.66,.58,.42)),
  british=dict(nome='BRITISH',sub='CRUNCH HEAD',casco=('tolex',(.135,.016,.018)),painel=('preto',(.016,.015,.015)),tx=(.74,.64,.44),est='ponteiro-creme',frente=((.10,.085,.07),(.30,.25,.18)),em='baixo',metal='latao',luz=(1,.42,.05),vivo=(.62,.44,.18)),
  modern=dict(nome='MODERN',sub='HIGH GAIN HEAD',casco=('metal',(.035,.037,.040)),painel=('chumbo',(.13,.135,.145)),tx=(.80,.80,.80),est='torneado',frente='colmeia',em='baixo',metal='preto',luz=(1,.03,.02),vivo=None),
@@ -319,7 +362,7 @@ def compressor(at=(0,0,0),rot=0,valores=(.45,.35,.55,.4,.6),agulha=.42,ligado=Tr
     W,H=.482,2*U-.001; t=tinta((.78,.72,.58)); y=-.00006; P=[bx((-W/2,0,0),(W/2,.004,H),pintura(cor,.5,.35,.36),.0008),box((-.218,.004,.003),(.218,.22,H-.003),preto(),0)]; zc=H/2
     P+=[p for s in (-1,1) for z in (.012,H-.012) for p in parafuso((s*(W/2-.009),0,z),.0040,FRENTE)]
     P+=[p for s in (-1,1) for p in (bx((s*(W/2-.022)-.004,-.030,.018),(s*(W/2-.022)+.004,-.022,H-.018),cromo(),.003),cyl((s*(W/2-.022),0,.022),(s*(W/2-.022),-.026,.022),.004,cromo(),n=16),cyl((s*(W/2-.022),0,H-.022),(s*(W/2-.022),-.026,H-.022),.004,cromo(),n=16))]
-    P+=[letra('PUNHO',(-.166,y,zc+.012),.0235,t,F_NOME,(math.pi/2,0,0),esp=1.05),letra('TUBE COMPRESSOR',(-.166,y,zc-.006),.0049,t,rot=(math.pi/2,0,0),esp=1.25)]
+    P+=[letra('GRIP',(-.166,y,zc+.012),.0235,t,F_NOME,(math.pi/2,0,0),esp=1.05),letra('TUBE COMPRESSOR',(-.166,y,zc-.006),.0049,t,rot=(math.pi/2,0,0),esp=1.25)]
     P+=led((-.186,0,zc-.024),(1,.05,.02),ligado,.0028,FRENTE)+alavanca((-.150,0,zc-.024),1,FRENTE,1.1); P+=monta(medidor(.088,.062,agulha,ligado),(-.062,0,zc))
     for i,(n,x,r) in enumerate((('SUSTAIN',.022,.0135),('ATTACK',.068,.0105),('RELEASE',.106,.0105),('BLEND',.144,.0105),('LEVEL',.190,.0135))): P.append(knob('torneado',r,valores[i],(x,0,zc+.006),FRENTE)); P+=escala((x,y,zc+.006),r,t,FRENTE,11,5,.0040); P.append(letra(n,(x,y,zc-.0275),.0050,t,rot=(math.pi/2,0,0),esp=1.12))
     return _fim(P,at,rot)
