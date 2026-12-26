@@ -44,11 +44,16 @@ add_test(NAME coro_efeitos COMMAND coro_fx_test)
 
 add_executable(sala_test tests/sala_test.cpp)
 add_test(NAME sala COMMAND sala_test)
+add_executable(rig2_test tests/rig2_test.cpp)
+add_test(NAME rig2 COMMAND rig2_test)
+
 # Memória não inicializada vira lixo de propósito: um erro desses falha sempre, não só às vezes.
 include(CheckCXXCompilerFlag)
 check_cxx_compiler_flag(-ftrivial-auto-var-init=pattern GTPL_AUTO_VAR_INIT)
 if(GTPL_AUTO_VAR_INIT)
-    target_compile_options(sala_test PRIVATE -ftrivial-auto-var-init=pattern)
+    foreach(test sala_test rig2_test)
+        target_compile_options(${test} PRIVATE -ftrivial-auto-var-init=pattern)
+    endforeach()
 endif()
 
 if(NOT GUITAR_PLUGINS_BUILD_PLUGINS)
