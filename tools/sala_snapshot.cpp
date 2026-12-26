@@ -742,6 +742,50 @@ void checkCamera()
     }
 }
 
+// As cores e as máscaras têm de chegar à tela na ordem certa em qualquer sistema: a sala de estar é
+// quente (mais vermelho que azul), o lago é frio e os objetos cobrem o que devem cobrir.
+void checkColours()
+{
+    const auto warmth = [] (const juce::Image& image) {
+        double red = 0.0, blue = 0.0;
+        for (int y = 0; y < image.getHeight(); y += 4)
+            for (int x = 0; x < image.getWidth(); x += 4)
+            {
+                const auto c = image.getPixelAt (x, y);
+                red += c.getRed();
+                blue += c.getBlue();
+            }
+        return red / juce::jmax (1.0, blue);
+    };
+    for (const auto& [key, warm] : { std::pair<const char*, bool> { "livingroom", true }, { "studio", true }, { "ice", false }, { "booth", false } })
+        for (float wider : { 1.0f, 1.8f })
+        {
+            const auto& arena = sala::allArenas()[static_cast<std::size_t> (sala::findArena (key))];
+            auto p = sala::photo::original (arena);
+            p.width *= wider;
+            p = sala::photo::stagedSize (arena, p);
+            sala::ArenaCamera camera;
+            sala::photo::aim (camera, arena, p, { 0.0f, 0.0f, 640.0f, 440.0f });
+            auto image = sala::light::makeImage (640, 440);
+            sala::photo::paint (image, arena, p, camera, {}, 1.0);
+            const double ratio = warmth (image);
+            check (warm ? ratio > 1.2 : ratio < 0.95, juce::String (key) + ": cor certa, vermelho/azul " + juce::String (ratio, 2));
+        }
+    for (const char* key : { "head", "voice", "piano", "cello" })
+    {
+        const auto sheet = sala::sprite::load (key);
+        sala::sprite::Lighting light;
+        light.ambient = light.left = light.right = { 0.6f, 0.6f, 0.6f };
+        const auto image = sala::sprite::develop (*sheet, 0, 1, 0.0f, light);
+        int solid = 0;
+        for (int y = 0; y < image.getHeight(); y += 2)
+            for (int x = 0; x < image.getWidth(); x += 2)
+                solid += image.getPixelAt (x, y).getAlpha() > 250 ? 1 : 0;
+        const double share = 4.0 * solid / (image.getWidth() * image.getHeight());
+        check (share > 0.01 && share < 0.9, juce::String (key) + ": objeto aparece, " + juce::String (100.0 * share, 1) + "% do quadro");
+    }
+}
+
 // Dicas: só na primeira abertura, até o primeiro clique; "?" as traz de volta.
 // O PING não pode velar a foto: os tons escuros têm de continuar escuros com o som no ar.
 void checkBlacks()
@@ -1074,6 +1118,7 @@ int main (int argc, char** argv)
         checkState();
         checkArenas();
         checkCamera();
+        checkColours();
         checkBlacks();
         checkDrafts();
         checkHints();

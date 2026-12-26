@@ -123,8 +123,14 @@ namespace detail
         const auto image = juce::ImageFileFormat::loadFrom (data.getData(), data.getSize());
         if (! image.isValid())
             return false;
-        const auto rgb = image.convertedToFormat (juce::Image::RGB);
-        const juce::Image::BitmapData d (rgb, juce::Image::BitmapData::readOnly);
+        // No Mac, a imagem nativa vem sempre em ARGB, mesmo quando se pede RGB, e a ordem dos canais é outra.
+        const juce::Image::BitmapData d (image, juce::Image::BitmapData::readOnly);
+        if (d.pixelFormat != juce::Image::RGB && d.pixelFormat != juce::Image::ARGB)
+            return false;
+        const bool four = d.pixelFormat == juce::Image::ARGB;
+        const int red = four ? static_cast<int> (juce::PixelARGB::indexR) : static_cast<int> (juce::PixelRGB::indexR);
+        const int green = four ? static_cast<int> (juce::PixelARGB::indexG) : static_cast<int> (juce::PixelRGB::indexG);
+        const int blue = four ? static_cast<int> (juce::PixelARGB::indexB) : static_cast<int> (juce::PixelRGB::indexB);
         out.w = d.width;
         out.h = d.height;
         out.px.resize (static_cast<std::size_t> (out.w) * static_cast<std::size_t> (out.h) * 4);
@@ -134,9 +140,9 @@ namespace detail
             const auto* p = d.getLinePointer (y);
             for (int x = 0; x < d.width; ++x, p += d.pixelStride, to += 4)
             {
-                to[0] = p[juce::PixelRGB::indexR];
-                to[1] = p[juce::PixelRGB::indexG];
-                to[2] = p[juce::PixelRGB::indexB];
+                to[0] = p[red];
+                to[1] = p[green];
+                to[2] = p[blue];
                 to[3] = 0;
             }
         }

@@ -129,7 +129,8 @@ file(GLOB SALA_PHOTO_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/plugin
 if(SALA_PHOTO_FILES)
     juce_add_binary_data(SalaPhotos HEADER_NAME SalaPhotos.h NAMESPACE SalaPhotos SOURCES ${SALA_PHOTO_FILES})
     target_link_libraries(Sala PRIVATE SalaPhotos)
-    target_compile_definitions(Sala PUBLIC SALA_PHOTOS=1)
+    # O mesmo leitor de imagens em todos os sistemas: as máscaras não podem passar por conversão de cor.
+    target_compile_definitions(Sala PUBLIC SALA_PHOTOS=1 JUCE_USE_COREIMAGE_LOADER=0)
 endif()
 
 # Ferramenta para gerar as imagens dos layouts (docs/). Desligada por padrão.

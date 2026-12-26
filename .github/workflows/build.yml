@@ -74,6 +74,22 @@ jobs:
             echo "auval $code: ok"
           done
 
+      # As janelas também são conferidas no Mac: lá as imagens passam por outro caminho do sistema.
+      - name: Conferir janelas (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cmake -B conferir -DCMAKE_BUILD_TYPE=Release -DGUITAR_PLUGINS_SNAPSHOT=ON -DCMAKE_OSX_ARCHITECTURES=arm64
+          cmake --build conferir --config Release --parallel 4 --target sala_snapshot
+          mkdir -p imagens
+          ./conferir/sala_snapshot imagens
+
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'macOS'
+        with:
+          name: imagens-macOS
+          path: imagens
+          if-no-files-found: ignore
+
       - name: Juntar arquivos
         shell: bash
         run: |
