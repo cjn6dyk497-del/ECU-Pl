@@ -660,7 +660,7 @@ private:
                 std::fill (c, c + m, 0.0f);
         int pairs = 1;
         for (int i = 1; i < maxMics; ++i)
-            if (now.on[u (i)] || (roomFading && next.on[u (i)]))
+            if (now.on[u (i)] || (roomFading && next.on[u (i)]) || paths[u (i)].lingering > 0) // quem está se calando ainda lê a sua cauda
                 pairs = i + 1;
         float tails[maxMics][2][chunkSize];
         tail.process (position, send[0], send[1], tails, pairs, m);
