@@ -23,14 +23,14 @@ void check (bool ok, const juce::String& what)
 void wait (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
 
 template <typename T>
-T* findTitled (juce::Component& c, const juce::String& title)
+T* findTitled (juce::Component& c, const juce::String& title, int below = 0) // below: só o que está abaixo desta altura da janela
 {
     for (auto* child : c.getChildren())
     {
         if (auto* t = dynamic_cast<T*> (child))
-            if (t->getTitle() == title && t->isVisible())
+            if (t->getTitle() == title && t->isVisible() && t->getTopLevelComponent()->getLocalPoint (t, juce::Point<int>()).y >= below)
                 return t;
-        if (auto* t = findTitled<T> (*child, title))
+        if (auto* t = findTitled<T> (*child, title, below))
             return t;
     }
     return nullptr;
@@ -297,9 +297,9 @@ void pictures (const juce::File& out)
     }
 }
 
-void click (juce::Component& root, const juce::String& title)
+void click (juce::Component& root, const juce::String& title, int below = 0)
 {
-    auto* b = findTitled<juce::Button> (root, title);
+    auto* b = findTitled<juce::Button> (root, title, below);
     check (b != nullptr, "botao na janela: " + title);
     if (b != nullptr)
         b->onClick();
@@ -343,7 +343,7 @@ void window()
     check (rig2::numPedals (p.getChain()) == rig2::maxPedals, "pedaleira cheia");
     auto* extra = findTitled<juce::Button> (e, "Pulse");
     check (extra != nullptr && ! extra->isEnabled(), "cheia: nao entra mais nenhum");
-    click (e, "Crackle");
+    click (e, "Crackle", deck.getY()); // o cartão, não o pedal da foto
     check (! rig2::contains (p.getChain(), rig2::fuzz), "clicar no pedal aceso tira da pedaleira");
     p.state.state.setProperty ("page", 1, nullptr);
     {
