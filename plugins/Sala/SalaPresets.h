@@ -1,8 +1,7 @@
 #pragma once
 
 #include "../../common/plugin/Presets.h"
-#include "ArenasA.h"
-#include "ArenasB.h"
+#include "Arenas.h"
 #include "SalaDef.h"
 
 // Presets de fábrica da Sala. O primeiro é o próprio padrão do plugin.
@@ -93,17 +92,6 @@ inline const FactoryPreset* findPreset (const juce::String& name)
     return nullptr;
 }
 //==============================================================================
-// Cenários, na ordem em que aparecem.
-inline const std::vector<Arena>& allArenas()
-{
-    static const auto list = [] {
-        auto all = arenasA();
-        all.insert (all.end(), arenasB().begin(), arenasB().end());
-        return all;
-    }();
-    return list;
-}
-
 inline const juce::Identifier arenaProperty { "arena" };
 
 // Ao ar livre o teto é céu: o material muda o som, mas não aparece.

@@ -1,12 +1,11 @@
 #pragma once
 
 // A cena: o cenário visto de dentro, com o som desenhado sobre ele.
-// Fundo (Arena::paintBack) pintado por ArenaPainter e guardado em imagem; a cada quadro entram a exposição, a luz viva do
-// cenário, as ondas com brilho aditivo, o alto-falante e o ouvinte. As ondas saem de
+// Fundo fotográfico pintado por ArenaPainter e guardado em imagem; a cada quadro entram a exposição, a poeira no ar,
+// as ondas com brilho aditivo e os objetos renderizados: a fonte do som e a cabeça que ouve. As ondas saem de
 // computeReflections(), a mesma conta que alimenta o som.
 
 #include "ArenaPainter.h"
-#include "ListenerSprite.h"
 #include "RoomScene.h"
 
 namespace sala
@@ -90,6 +89,19 @@ public:
         dirty = true;
     }
 
+    // O que soa na sala (ver sprite::sources). O anterior fica até o novo abrir.
+    void setSource (const char* key)
+    {
+        if (juce::String (key) != sourceKey)
+        {
+            sourceKey = key;
+            sourceReady = false;
+        }
+    }
+    const juce::String& currentSource() const { return sourceKey; }
+    bool isSourceReady() const { return sourceReady && listenerReady; }
+    std::function<void (juce::Point<int>)> onSource; // clique na fonte, sem arrastar
+
     // Clique numa superfície: 0 = paredes, 1 = piso, 2 = teto, e onde foi.
     std::function<void (int, juce::Point<int>)> onSurface;
     // Superfície realçada enquanto o menu dela está aberto; -1 = nenhuma.
@@ -124,6 +136,9 @@ public:
         sinceChange += seconds;
         waiting = arriving && ordered() ? juce::jmin (1.0, waiting + seconds * 4.0) : 0.0;
         receive();
+        fetchObjects();
+        sourceProp.tick (seconds);
+        listenerProp.tick (seconds);
         if (arena != nullptr)
             placeHandles(); // o mouse precisa delas mesmo antes do próximo quadro
         if (draft && ! ordered() && sinceChange > 0.18)
@@ -133,7 +148,7 @@ public:
         lean += (leanTarget - lean) * k;
 
         // Em silêncio o lugar só respira: menos quadros, menos CPU.
-        const bool lively = sounding || transition != Transition::none || titleAge < 1.2 || ordered() || dragging != Target::none || lean.getDistanceFrom (leanTarget) > 0.4f || (stage > 0.02f && stage < 0.98f);
+        const bool lively = sounding || transition != Transition::none || titleAge < 1.2 || ordered() || sourceProp.isTurning() || listenerProp.isTurning() || dragging != Target::none || lean.getDistanceFrom (leanTarget) > 0.4f || (stage > 0.02f && stage < 0.98f);
         sinceFrame += seconds;
         if (lively || sinceFrame > 0.062)
         {
@@ -144,7 +159,7 @@ public:
     }
 
     bool isAnimating() const { return sounding; }
-    bool isReady() const { return background.isValid() && ! ordered() && ! draft; } // fundo definitivo na tela
+    bool isReady() const { return background.isValid() && ! ordered() && ! draft && isSourceReady(); } // fundo definitivo na tela
     bool isChanging() const { return transition != Transition::none; }
     const SoundMotion& sound() const { return motion; }
     const ArenaCamera& currentCamera() const { return camera; }
@@ -152,8 +167,8 @@ public:
     double backgroundCost() const { return lastBackCost; } // ms
     double frameCost() const { return lastFrameCost; }     // ms
 
-    juce::Point<float> sourcePoint() const { return camera.project (scene.source()) + offset(); }
-    juce::Point<float> listenerPoint() const { return camera.project (scene.listener()) + offset(); }
+    juce::Point<float> sourcePoint() const { return sourceProp.body().getCentre() + offset(); }
+    juce::Point<float> listenerPoint() const { return listenerProp.body().getCentre() + offset(); }
     juce::Point<float> listenerBadge() const { return badge (Target::listener) + offset(); }
     juce::Point<float> badgePoint() const { return badge (Target::source) + offset(); } // botão de mover da caixa
     // Alça da medida (GeometryParams::width, length ou height).
@@ -297,6 +312,8 @@ public:
             const int first = was == Target::source ? GeometryParams::sourceX : GeometryParams::listenerX;
             geometry.end (first);
             geometry.end (first + 1);
+            if (was == Target::source && ! e.mouseWasDraggedSinceMouseDown() && onSource != nullptr)
+                onSource (e.position.roundToInt());
             if (was == Target::listener && ! photo::has (*wantedArena)) // só agora a câmera segue o ouvinte
             {
                 blend = true;
@@ -366,22 +383,6 @@ private:
             || (followListener && (differs (a.listenerX, b.listenerX) || differs (a.listenerY, b.listenerY)));
     }
     // Cor média do fundo, puxada para um claro médio: a luz que cai nos objetos.
-    static juce::Colour averageLight (const juce::Image& image)
-    {
-        const juce::Image::BitmapData d (image, juce::Image::BitmapData::readOnly);
-        double r = 0.0, g = 0.0, b = 0.0, n = 0.0;
-        for (int y = d.height / 5; y < d.height * 4 / 5; y += 9)
-            for (int x = 0; x < d.width; x += 9)
-            {
-                const auto c = d.getPixelColour (x, y);
-                r += c.getRed();
-                g += c.getGreen();
-                b += c.getBlue();
-                n += 255.0;
-            }
-        const double top = juce::jmax (1.0e-3, juce::jmax (r, g, b) / n), k = juce::jlimit (0.35, 0.85, 0.3 + top) / top / n;
-        return juce::Colour::fromFloatRGBA (static_cast<float> (r * k), static_cast<float> (g * k), static_cast<float> (b * k), 1.0f).withMultipliedSaturation (0.7f);
-    }
     bool ordered() const { return job != nullptr || again; }
 
     double bestScale (double physical) const
@@ -409,7 +410,6 @@ private:
         job->overscan = overscan;
         job->scale = scale;
         job->quality = moving && lastBackCost > 40.0 ? 0.4 : 1.0;
-        job->time = time;
         jobIndex = wantedIndex;
         painter->submit (job);
     }
@@ -439,7 +439,6 @@ private:
             arenaIndex = jobIndex;
             background = ready->result;
             camera = ready->camera;
-            ambient = averageLight (background);
             draft = ready->quality < 1.0;
             if (! draft)
                 lastBackCost = ready->cost;
@@ -491,7 +490,7 @@ private:
         const float power = bypassed ? 0.0f : 1.0f;
         const auto shift = offset();
         // Com ondas no ar o lugar escurece um pouco, para o som ser a luz.
-        const float exposure = bypassed ? 0.38f : 0.92f - 0.14f * stage + 0.05f * motion.tail + 0.05f * motion.hit - 0.5f * static_cast<float> (waiting);
+        const float exposure = bypassed ? 0.38f : 1.0f - 0.12f * stage + 0.05f * motion.tail + 0.05f * motion.hit - 0.5f * static_cast<float> (waiting);
         light::drawShifted (frame, background, (overscan - shift.x) * scale, (overscan - shift.y) * scale, exposure);
 
         const auto camera2d = juce::AffineTransform::translation (shift).scaled (static_cast<float> (scale));
@@ -500,10 +499,8 @@ private:
             juce::Graphics g (frame);
             g.addTransform (camera2d);
             const auto view = camera.view (scene.p, getLocalBounds().toFloat().expanded (overscan), time, motion.tail, motion.hit);
-            if (! bypassed && photo::has (*arena))
+            if (! bypassed)
                 photo::paintLive (g, view, *arena);
-            else if (! bypassed)
-                arena->paintLive (g, view);
         }
 
         // Camada de luz em baixa resolução, desfocada e somada.
@@ -520,7 +517,7 @@ private:
                 paintLight (g);
             }
             light::blur (glow, juce::jmax (1, juce::roundToInt (4.0 * scale)), blurLine);
-            light::addGlow (frame, glow, 1.0f, glowLine);
+            light::addGlow (frame, glow, 0.6f, glowLine);
         }
 
         juce::Graphics g (frame);
@@ -534,10 +531,10 @@ private:
         const auto s = scene.source(), l = scene.listener();
         const bool listenerNearer = camera.depth (l) <= camera.depth (s);
         if (listenerNearer)
-            paintSpeaker (g);
+            paintSource (g);
         paintListener (g);
         if (! listenerNearer)
-            paintSpeaker (g);
+            paintSource (g);
         if (! bypassed)
             paintHandles (g);
 
@@ -603,7 +600,7 @@ private:
             g.setGradientFill (juce::ColourGradient (c.withAlpha (juce::jmin (1.0f, a)), p, c.withAlpha (0.0f), p.translated (r, 0.0f), true));
             g.fillEllipse (p.x - r, p.y - r, 2 * r, 2 * r);
         };
-        spot (scene.source(), 1.4, waveColour (0), 0.8f * kick());
+        spot (scene.source(), 1.2, waveColour (0), 0.45f * kick());
         spot (scene.listener(), 0.7, waveColour (1), 0.22f * motion.arrival);
     }
 
@@ -774,135 +771,58 @@ private:
 
     //==============================================================================
     // Objetos
-    void paintShadow (juce::Graphics& g, Vec3 at, double radius, float strength = 1.0f) const
+    void fetchObjects()
     {
-        const auto c = camera.project ({ at.x, at.y, 0.0 });
-        const double ppm = camera.pixelsPerMetre ({ at.x, at.y, 0.0 });
-        const auto rx = static_cast<float> (radius * ppm);
-        const auto ry = static_cast<float> (juce::jmax (2.0, rx * (camera.eye.z / juce::jmax (1.0, camera.depth ({ at.x, at.y, 0.0 })))));
-        juce::ColourGradient shade (juce::Colours::black.withAlpha (0.7f * strength), 0.0f, 0.0f, juce::Colours::transparentBlack, 1.0f, 0.0f, true);
-        juce::Graphics::ScopedSaveState saved (g);
-        g.addTransform (juce::AffineTransform::scale (rx, ry).translated (c));
-        g.setGradientFill (shade);
-        g.fillEllipse (-1.0f, -1.0f, 2.0f, 2.0f);
-    }
-
-    double speakerSize (double ppm) const { return juce::jlimit (48.0, 170.0, 0.8 * ppm) / ppm; } // altura da caixa, em metros
-
-    void paintSpeaker (juce::Graphics& g) const
-    {
-        const auto at = scene.source(), ear = scene.listener();
-        if (camera.depth (at) < 0.8)
-            return;
-        const double ppm = camera.pixelsPerMetre (at), size = speakerSize (ppm);
-        paintShadow (g, at, size * 0.62);
-        juce::Line<float> stand;
-        if (camera.line ({ at.x, at.y, 0.0 }, at, stand))
-        {
-            const auto w = static_cast<float> (juce::jmax (3.0, size * 0.07 * ppm));
-            g.setColour (juce::Colour (0xff121214));
-            g.drawLine (stand, w);
-            g.setColour (ambient.withAlpha (0.35f)); // reflexo no tubo
-            g.drawLine (stand.getStartX() - w * 0.2f, stand.getStartY(), stand.getEndX() - w * 0.2f, stand.getEndY(), juce::jmax (0.7f, w * 0.18f));
-        }
-
-        const double dx = ear.x - at.x, dy = ear.y - at.y, len = std::sqrt (dx * dx + dy * dy);
-        const Vec3 forward = len < 0.05 ? Vec3 { 0, 1, 0 } : Vec3 { dx / len, dy / len, 0 };
-        const Vec3 side { -forward.y, forward.x, 0 }, up { 0, 0, 1 };
-        const double hw = size * 0.31, hd = size * 0.27, hh = size * 0.5;
-        const auto corner = [&] (double s, double f, double u) { return at + side * (s * hw) + forward * (f * hd) + up * (u * hh); };
-        const bool hot = hover == Target::source || dragging == Target::source;
-        const float push = kick();
-        // Caixa preta fosca; a luz do lugar tinge as faces e risca de leve as quinas.
-        const auto light = ambient.withMultipliedBrightness (1.2f);
-        const auto body = juce::Colour (0xff1d1d20).interpolatedWith (light, 0.10f).interpolatedWith (accent(), hot ? 0.18f : 0.0f);
-
-        const auto drawFace = [&] (Vec3 n, const std::vector<Vec3>& c, float bright) {
-            if ((camera.eye - (c[0] + c[2]) * 0.5).dot (n) <= 0.0)
-                return false;
-            const auto p = camera.polygon (c);
-            const auto b = p.getBounds();
-            const auto tone = body.withMultipliedBrightness (bright);
-            g.setGradientFill (juce::ColourGradient (tone.brighter (0.22f), b.getTopLeft(), tone.darker (0.55f), b.getBottomRight(), false));
-            g.fillPath (p);
-            g.setColour (light.withAlpha (hot ? 0.55f : 0.16f));
-            g.strokePath (p, juce::PathStrokeType (hot ? 1.2f : 0.8f));
-            return true;
-        };
-        drawFace (up, { corner (-1, -1, 1), corner (1, -1, 1), corner (1, 1, 1), corner (-1, 1, 1) }, 1.7f);
-        drawFace (side, { corner (1, -1, -1), corner (1, 1, -1), corner (1, 1, 1), corner (1, -1, 1) }, 0.65f);
-        drawFace (side * -1.0, { corner (-1, -1, -1), corner (-1, 1, -1), corner (-1, 1, 1), corner (-1, -1, 1) }, 0.65f);
-        drawFace (forward * -1.0, { corner (-1, -1, -1), corner (1, -1, -1), corner (1, -1, 1), corner (-1, -1, 1) }, 0.8f);
-        if (! drawFace (forward, { corner (-1, 1, -1), corner (1, 1, -1), corner (1, 1, 1), corner (-1, 1, 1) }, 1.0f))
-            return;
-
-        const auto disc = [&] (double centre, double radius) {
-            std::vector<Vec3> c;
-            for (int i = 0; i < 40; ++i)
+        if (! sourceReady && sourceKey.isNotEmpty())
+            if (const int i = sprite::findSource (sourceKey); i >= 0)
+                if (auto sheet = painter->object (sprite::sources[static_cast<std::size_t> (i)].key))
+                {
+                    sourceProp.setSheet (std::move (sheet));
+                    sourceReady = dirty = true;
+                }
+        if (! listenerReady)
+            if (auto sheet = painter->object ("head"))
             {
-                const double a = juce::MathConstants<double>::twoPi * i / 40.0;
-                c.push_back (at + forward * (hd * 1.01) + side * (std::cos (a) * radius * hw) + up * (centre * hh + std::sin (a) * radius * hw));
+                listenerProp.setSheet (std::move (sheet));
+                listenerReady = dirty = true;
             }
-            return camera.polygon (c);
-        };
-        const auto shaded = [&] (const juce::Path& p, juce::Colour high, juce::Colour low) { // claro em cima, escuro embaixo
-            const auto b = p.getBounds();
-            g.setGradientFill (juce::ColourGradient (high, b.getCentreX() - b.getWidth() * 0.2f, b.getY(), low, b.getCentreX() + b.getWidth() * 0.2f, b.getBottom(), false));
-            g.fillPath (p);
-        };
-        const auto metal = juce::Colour (0xff55565a).interpolatedWith (light, 0.25f), black = juce::Colour (0xff070708);
-        const auto shine = accent().interpolatedWith (juce::Colours::white, 0.5f);
-        const double move = 0.03 * push;
-        // Alto-falante de graves: aro, borda de borracha, cone fundo e calota.
-        shaded (disc (-0.30, 0.80), metal.darker (0.2f), black);
-        shaded (disc (-0.30, 0.755), black, metal.darker (1.1f));
-        shaded (disc (-0.30, 0.62 + move), black.brighter (0.04f), juce::Colour (0xff3b3b3f).interpolatedWith (light, 0.15f).interpolatedWith (shine, 0.45f * push));
-        shaded (disc (-0.30, 0.25 + move), juce::Colour (0xff4a4a4f).interpolatedWith (light, 0.2f).interpolatedWith (shine, 0.6f * push), black);
-        // Corneta e domo de agudos.
-        shaded (disc (0.60, 0.40), metal.darker (0.6f), black);
-        shaded (disc (0.60, 0.30), black, metal.darker (0.9f));
-        shaded (disc (0.60, 0.15), metal.brighter (0.3f).interpolatedWith (shine, 0.6f * push), black);
-        // Luz de ligado.
-        const auto led = camera.project (at + forward * (hd * 1.01) + side * (0.78 * hw) + up * (-0.90 * hh));
-        const auto dot = juce::jmax (1.2f, static_cast<float> (size * ppm * 0.009));
-        g.setColour (accent().brighter (0.3f));
-        g.fillEllipse (led.x - dot, led.y - dot, 2 * dot, 2 * dot);
     }
 
-    // O ouvinte de costas, na altura dos ouvidos do modelo.
+    // Tamanho real, com um mínimo para o fundo de lugares enormes e um máximo para não tapar a sala.
+    void placeObjects()
+    {
+        const auto src = scene.source(), ear = scene.listener();
+        const Vec3 toEar = ear - src;
+        const auto room = static_cast<float> (getWidth() - covered);
+        sourceProp.place (camera, src, toEar.length() < 0.05 ? Vec3 { 0, 1, 0 } : toEar, false, 74.0, room * 0.5f);
+        listenerProp.place (camera, ear, { 0, -1, 0 }, true, 74.0, room * 0.35f);
+    }
+
+    // Quanto o piso devolve do que está em pé sobre ele.
+    float floorMirror() const
+    {
+        switch (scene.p.floor)
+        {
+            case glass: return 0.34f;
+            case tile: return 0.24f;
+            case wood: return 0.14f;
+            case concrete: return 0.10f;
+            default: return 0.0f;
+        }
+    }
+
+    void paintObject (juce::Graphics& g, sprite::Prop& prop, Vec3 at, float opacity, bool hot)
+    {
+        const auto light = sprite::lightingAt (*arena, scene.p, { at.x, at.y, 0.0 }) * (bypassed ? 0.12f : 1.0f);
+        prop.paint (g, light, static_cast<float> (scale), opacity, floorMirror(), hot ? accent().interpolatedWith (juce::Colours::white, 0.4f).withAlpha (0.14f) : juce::Colour());
+    }
+
+    void paintSource (juce::Graphics& g) { paintObject (g, sourceProp, scene.source(), 1.0f, hover == Target::source || dragging == Target::source); }
+
+    // Perto da câmera a cabeça some aos poucos.
     void paintListener (juce::Graphics& g)
     {
-        const auto at = scene.listener();
-        // Perto da câmera a figura some aos poucos; na frente da caixa, deixa a caixa aparecer.
-        float solid = photo::listenerVisibility (camera, at);
-        if (solid < 0.02f)
-            return;
-        if (camera.depth (at) < camera.depth (scene.source()) && silhouette (at, 0.24, 0.2, 1.4).contains (camera.project (scene.source())))
-            solid *= 0.62f;
-        const auto k = static_cast<float> (juce::jmax (60.0, camera.pixelsPerMetre (at)));
-        paintShadow (g, at, 0.42, solid);
-        const auto ear = camera.project (at);
-        const auto reach = static_cast<float> (at.z / 1.5); // em sala baixa, encurta para os pés tocarem o chão
-        const auto& figure = listener.image (ambient);
-        const float unit = k / ListenerSprite::density;
-
-        // A figura já reduzida para o tamanho da tela; a cada quadro só se desloca.
-        const float px = static_cast<float> (scale);
-        const int w = juce::jmax (1, juce::roundToInt (static_cast<float> (figure.getWidth()) * unit * px)), h = juce::jmax (1, juce::roundToInt (static_cast<float> (figure.getHeight()) * unit * reach * px));
-        if (figureLight != ambient || sized.getWidth() != w || sized.getHeight() != h)
-        {
-            figureLight = ambient;
-            sized = figure.rescaled (w, h, juce::Graphics::highResamplingQuality);
-        }
-        const bool hot = hover == Target::listener || dragging == Target::listener;
-        const auto place = juce::AffineTransform::scale (1.0f / px).translated (ear.x + ListenerSprite::left * k, ear.y + ListenerSprite::top * k * reach);
-        g.setOpacity (solid);
-        g.drawImageTransformed (sized, place);
-        if (hot)
-        {
-            g.setColour (accent().interpolatedWith (juce::Colours::white, 0.4f).withAlpha (0.16f));
-            g.drawImageTransformed (sized, place, true);
-        }
+        paintObject (g, listenerProp, scene.listener(), photo::listenerVisibility (camera, scene.listener()), hover == Target::listener || dragging == Target::listener);
     }
 
     //==============================================================================
@@ -927,19 +847,11 @@ private:
         return -1;
     }
 
-    juce::Rectangle<float> silhouette (Vec3 at, double halfWidth, double above, double below) const
-    {
-        if (camera.depth (at) < 0.8)
-            return {};
-        const auto c = camera.project (at);
-        const auto k = static_cast<float> (camera.pixelsPerMetre (at));
-        return { c.x - static_cast<float> (halfWidth) * k, c.y - static_cast<float> (above) * k, static_cast<float> (2.0 * halfWidth) * k, static_cast<float> (above + below) * k };
-    }
-
     // As linhas ficam na profundidade em que a sala tem um bom tamanho na tela; cada alça procura
     // na sua linha um lugar que não cubra a caixa, o ouvinte nem outra alça.
     void placeHandles()
     {
+        placeObjects();
         const double W = scene.p.width, L = scene.p.length, H = scene.p.height;
         const double near = camera.eye.y - 1.2, slice = juce::jlimit (0.0, juce::jmin (L, near), camera.eye.y - camera.focal * W / 600.0);
         const double deep = juce::jmin (L, near);
@@ -948,9 +860,7 @@ private:
         handles[GeometryParams::length] = { { W, 0, 0 }, { W, deep, 0 }, {}, { 0, 1, 0 }, {}, kept[1] };
         handles[GeometryParams::height] = { { 0, slice, 0 }, { 0, slice, H }, {}, { 0, 0, 1 }, {}, kept[2] };
 
-        const auto s = scene.source(), l = scene.listener();
-        const double box = camera.depth (s) < 0.8 ? 0.9 : speakerSize (camera.pixelsPerMetre (s));
-        std::vector<juce::Rectangle<float>> busy { silhouette (s, box * 0.4, box * 0.9, box * 0.6), listenerIsYou() ? youTag() : silhouette (l, 0.3, 0.45, l.z) };
+        std::vector<juce::Rectangle<float>> busy { sourceProp.body(), listenerIsYou() ? youTag() : listenerProp.body() };
         const auto free = getLocalBounds().withTrimmedRight (covered).toFloat().withTrimmedTop (228.0f).withTrimmedBottom (184.0f).reduced (82.0f, 0.0f);
         for (std::size_t i = 0; i < handles.size(); ++i)
         {
@@ -968,10 +878,10 @@ private:
                 const auto spot = camera.project (at);
                 const auto r = size.withCentre (spot).constrainedWithin (free);
                 float cost = r.getCentre().getDistanceFrom (spot) * 4.0f + static_cast<float> (std::abs (t - 0.5)) * 60.0f;
-                for (const auto& b : busy)
+                for (std::size_t b = 0; b < busy.size(); ++b) // sobre outro botão é pior que sobre um objeto
                 {
-                    const auto both = b.getIntersection (r.expanded (6.0f));
-                    cost += both.getWidth() * both.getHeight();
+                    const auto both = busy[b].getIntersection (r.expanded (6.0f));
+                    cost += both.getWidth() * both.getHeight() * (b > 1 || (b == 1 && listenerIsYou()) ? 5.0f : 1.0f);
                 }
                 if (cost < best)
                 {
@@ -1142,12 +1052,11 @@ private:
             const auto r = youTag();
             return { r.getX() + 18.0f, r.getCentreY() };
         }
-        const auto at = t == Target::source ? scene.source() : scene.listener();
-        if (camera.depth (at) < 0.8)
+        const auto body = (t == Target::source ? sourceProp : listenerProp).body();
+        if (body.isEmpty())
             return { 0.0f, -1000.0f };
-        const double ppm = camera.pixelsPerMetre (at);
-        const double up = t == Target::source ? speakerSize (ppm) * 0.56 * ppm : 0.17 * juce::jmax (60.0, ppm);
-        return camera.project (at).translated (0.0f, -static_cast<float> (up) - 20.0f);
+        // Acima do objeto; objeto alto, por cima dele mesmo, sem entrar no título.
+        return { body.getCentreX(), juce::jmax (body.getY() - 20.0f, 246.0f) };
     }
 
     // Ao passar o mouse: o que aquilo faz.
@@ -1156,7 +1065,7 @@ private:
         if (hover == Target::none || selected != Target::none || bypassed)
             return;
         const auto text = isSurface (hover) ? (hover == Target::walls ? "Click to change wall material" : (hover == Target::floor ? "Click to change floor material" : (hasOpenSky (*arena) ? openSkyHint : "Click to change ceiling material")))
-                        : (dimensionOf (hover) >= 0 ? "Drag to resize" : "Drag to move");
+                        : (dimensionOf (hover) >= 0 ? "Drag to resize" : (hover == Target::source ? "Drag to move, click to change" : "Drag to move"));
         const auto font = juce::Font (juce::FontOptions (skin::sans(), 14.0f, juce::Font::bold));
         const float w = juce::GlyphArrangement::getStringWidth (font, text) + 26.0f;
         const auto area = getLocalBounds().withTrimmedRight (covered).toFloat().withTrimmedTop (60.0f).withTrimmedBottom (90.0f).reduced (8.0f);
@@ -1184,7 +1093,7 @@ private:
         const double rt = scene.midRt60();
         const auto dot = juce::String::fromUTF8 ("   \xc2\xb7   ");
         const auto facts = (scene.p.freeze ? juce::String ("FROZEN") : "RT60 " + juce::String (rt, rt < 9.995 ? 2 : 1) + " s") + dot
-                         + "SLOW MOTION 1/" + juce::String (SoundMotion::slowMotion (scene)) + (behind ? dot + "SPEAKER BEHIND YOU: OPEN PLAN" : juce::String());
+                         + "SLOW MOTION 1/" + juce::String (SoundMotion::slowMotion (scene)) + (behind ? dot + "SOURCE BEHIND YOU: OPEN PLAN" : juce::String());
         const auto key = facts + arena->key + juce::String (skinIndex) + juce::String (covered + cornerWidth) + (bypassed ? "b" : "") + juce::String (scale);
         if (key != titleKey)
         {
@@ -1267,24 +1176,16 @@ private:
             return Target::none;
         const auto local = m - offset();
         const auto s = scene.source(), l = scene.listener();
-        const auto near = [&] (Vec3 at, double halfWidth, double above, double below) {
-            if (camera.depth (at) < 0.8)
-                return false;
-            const auto c = camera.project (at);
-            const double ppm = camera.pixelsPerMetre (at);
-            return std::abs (local.x - c.x) < juce::jmax (18.0, halfWidth * ppm) && local.y > c.y - juce::jmax (18.0, above * ppm) && local.y < c.y + juce::jmax (18.0, below * ppm);
-        };
-        const double box = camera.depth (s) < 0.8 ? 0.95 : speakerSize (camera.pixelsPerMetre (s));
-        const bool onSource = near (s, box * 0.38, box * 0.55, box * 0.7), onListener = listenerIsYou() ? youTag().contains (local) : near (l, 0.24, 0.2, l.z);
+        const bool overSource = sourceProp.body().contains (local), overListener = (listenerIsYou() ? youTag() : listenerProp.body()).contains (local);
         for (auto t : { Target::source, Target::listener })
             if (badge (t).getDistanceFrom (local) < 18.0f)
                 return t;
         for (std::size_t i = 0; i < handles.size(); ++i)
             if (handles[i].box.expanded (5.0f).contains (local))
                 return std::array<Target, 3> { Target::widthTag, Target::lengthTag, Target::heightTag }[i];
-        if (onListener && (! onSource || camera.depth (l) <= camera.depth (s)))
+        if (overListener && (! overSource || camera.depth (l) <= camera.depth (s)))
             return Target::listener;
-        if (onSource)
+        if (overSource)
             return Target::source;
         for (const auto& f : faces())
             if (outline (f, camera.eye.y).contains (local))
@@ -1338,9 +1239,9 @@ private:
 
     Target hover = Target::none, dragging = Target::none, pressed = Target::none, selected = Target::none;
     std::array<Handle, 3> handles;
-    ListenerSprite listener;
-    juce::Image sized;
-    juce::Colour ambient { juce::Colours::grey }, figureLight;
+    sprite::Prop sourceProp, listenerProp;
+    juce::String sourceKey;
+    bool sourceReady = false, listenerReady = false;
     juce::Point<float> mouse;
     bool grabbedTag = false;
     juce::Point<float> grabOffset;

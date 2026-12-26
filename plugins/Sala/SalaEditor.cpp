@@ -16,7 +16,7 @@ constexpr int H = SalaEditor::logicalHeight;
 constexpr int headerH = 54;
 constexpr int drawerW = 376;
 constexpr int stripH = 88;
-constexpr int heroW = 872;
+constexpr int heroW = 892;
 constexpr int planSize = 200;
 
 const juce::Colour tweedCream { 0xffefe4cc };
@@ -25,6 +25,7 @@ const juce::Colour burgundy { 0xff7a1f2b };
 const juce::Colour gold { 0xffd8c38a };
 const juce::Identifier drawerProperty { "drawer" }; // aberta até alguém fechar
 const juce::Identifier planProperty { "plan" };
+const juce::Identifier sourceProperty { "source" }; // chave do objeto; vazio = o do cenário
 const juce::Identifier hintsProperty { "hintsSeen" };
 
 // Lembra, por usuário, que as dicas já foram vistas. O projeto também guarda, em hintsProperty.
@@ -191,23 +192,108 @@ public:
         g.fillRoundedRectangle (r, 9.0f);
         g.setColour (over ? accent : juce::Colours::white.withAlpha (0.22f));
         g.drawRoundedRectangle (r, 9.0f, over ? 1.6f : 1.0f);
-        const auto swatch = juce::Rectangle<float> (34.0f, 34.0f).withCentre ({ r.getX() + 24.0f, r.getCentreY() }).reduced (down ? 1.5f : 0.0f);
+        const auto swatch = juce::Rectangle<float> (28.0f, 34.0f).withCentre ({ r.getX() + 19.0f, r.getCentreY() }).reduced (down ? 1.5f : 0.0f);
         drawSwatch (g, swatch, material);
         g.setColour (juce::Colours::white.withAlpha (0.6f));
         g.drawRoundedRectangle (swatch, 5.0f, 1.0f);
-        const auto words = r.withTrimmedLeft (47.0f).withTrimmedRight (4.0f).withSizeKeepingCentre (r.getWidth() - 51.0f, 34.0f);
+        const auto words = r.withTrimmedLeft (38.0f).withTrimmedRight (2.0f).withSizeKeepingCentre (r.getWidth() - 40.0f, 34.0f);
         g.setColour (juce::Colours::white.withAlpha (0.78f));
         g.setFont (smallCaps (10.0f, 0.06f));
         g.drawText (upper (getName()), words.withHeight (16.0f), juce::Justification::centredLeft, false);
         juce::Path arrow;
-        const float ax = r.getRight() - 9.0f, ay = r.getCentreY() - 8.0f;
+        const float ax = swatch.getRight() - 6.5f, ay = swatch.getBottom() - 6.5f; // no canto da amostra
+        g.setColour (juce::Colours::black.withAlpha (0.65f));
+        g.fillRoundedRectangle (swatch.getRight() - 12.5f, swatch.getBottom() - 12.0f, 12.0f, 11.5f, 3.0f);
+        arrow.addTriangle (ax - 3.5f, ay - 2.0f, ax + 3.5f, ay - 2.0f, ax, ay + 2.5f);
+        g.setColour (accent);
+        g.fillPath (arrow);
+        g.setColour (juce::Colours::white);
+        g.setFont (juce::Font (juce::FontOptions (sans(), 12.5f, juce::Font::bold)));
+        g.drawFittedText (sala::materialName (material), words.withTrimmedTop (16.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
+    }
+};
+
+void drawObject (juce::Graphics& g, juce::Rectangle<float> r, const juce::Image& image)
+{
+    if (image.isValid())
+        g.drawImage (image, r, juce::RectanglePlacement::centred);
+}
+
+// O que soa na sala: mostra o objeto em uso e abre a lista.
+class SourceButton final : public juce::Button
+{
+public:
+    SourceButton() : juce::Button ("Source")
+    {
+        setTitle ("Source");
+        setTooltip ("Click to choose what plays in the room (the look only, the sound does not change)");
+    }
+    juce::String text;
+    juce::Image image;
+    juce::Colour accent { juce::Colours::white };
+
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        const auto r = getLocalBounds().toFloat().reduced (1.0f);
+        g.setColour (juce::Colours::black.withAlpha (over ? 0.55f : 0.30f));
+        g.fillRoundedRectangle (r, 9.0f);
+        g.setColour (over ? accent : juce::Colours::white.withAlpha (0.22f));
+        g.drawRoundedRectangle (r, 9.0f, over ? 1.6f : 1.0f);
+        const auto picture = juce::Rectangle<float> (36.0f, 40.0f).withCentre ({ r.getX() + 23.0f, r.getCentreY() }).reduced (down ? 1.5f : 0.0f);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffb9b4aa), picture.getX(), picture.getY(), juce::Colour (0xff6f6b64), picture.getX(), picture.getBottom(), false));
+        g.fillRoundedRectangle (picture, 5.0f);
+        g.setOpacity (1.0f);
+        drawObject (g, picture.reduced (2.0f), image);
+        const auto words = r.withTrimmedLeft (46.0f).withTrimmedRight (4.0f).withSizeKeepingCentre (r.getWidth() - 50.0f, 34.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.78f));
+        g.setFont (smallCaps (10.0f, 0.04f));
+        g.drawText ("SOURCE", words.withHeight (16.0f), juce::Justification::centredLeft, false);
+        juce::Path arrow;
+        const float ax = r.getRight() - 8.0f, ay = r.getCentreY() + 9.0f;
         arrow.addTriangle (ax - 3.5f, ay - 2.0f, ax + 3.5f, ay - 2.0f, ax, ay + 2.5f);
         g.setColour (accent);
         g.fillPath (arrow);
         g.setColour (juce::Colours::white);
         g.setFont (juce::Font (juce::FontOptions (sans(), 13.0f, juce::Font::bold)));
-        g.drawFittedText (sala::materialName (material), words.withTrimmedTop (16.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
+        g.drawFittedText (text, words.withTrimmedTop (16.0f).withTrimmedRight (11.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
     }
+};
+
+// Linha da lista de fontes, com o objeto.
+class SourceItem final : public juce::PopupMenu::CustomComponent
+{
+public:
+    SourceItem (juce::String t, juce::Image i, bool now) : juce::PopupMenu::CustomComponent (true), text (std::move (t)), image (std::move (i)), current (now) {}
+
+    void getIdealSize (int& w, int& h) override
+    {
+        w = 220;
+        h = 46;
+    }
+    void paint (juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        if (isItemHighlighted())
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.16f));
+            g.fillRect (r);
+        }
+        const juce::Rectangle<float> picture (10.0f, 3.0f, 46.0f, 40.0f);
+        g.setColour (juce::Colour (0xffa09b92));
+        g.fillRoundedRectangle (picture, 5.0f);
+        g.setOpacity (1.0f);
+        drawObject (g, picture.reduced (2.0f), image);
+        g.setColour (findColour (juce::PopupMenu::textColourId));
+        g.setFont (juce::Font (juce::FontOptions (sans(), 15.0f, current ? juce::Font::bold : juce::Font::plain)));
+        g.drawText (text, r.withTrimmedLeft (68.0f), juce::Justification::centredLeft);
+        if (current)
+            g.fillEllipse (r.getRight() - 20.0f, r.getCentreY() - 4.0f, 8.0f, 8.0f);
+    }
+
+private:
+    const juce::String text;
+    const juce::Image image;
+    const bool current;
 };
 
 // Linha da lista de materiais, com a amostra.
@@ -535,6 +621,7 @@ public:
         room.onSurface = [this] (int surface, juce::Point<int> at) {
             chooseMaterial (surface, room.localAreaToGlobal (juce::Rectangle<int> (at.x, at.y, 1, 1)));
         };
+        room.onSource = [this] (juce::Point<int> at) { chooseSource (room.localAreaToGlobal (juce::Rectangle<int> (at.x, at.y, 1, 1))); };
         plan.setVisible (processor.state.state.getProperty (planProperty, true));
         planButton.setToggleState (plan.isVisible(), juce::dontSendNotification);
         juce::PropertiesFile user (userOptions());
@@ -573,6 +660,7 @@ public:
         materials[2].setTooltip (sala::hasOpenSky (sala::allArenas()[static_cast<std::size_t> (place)]) ? sala::openSkyHint : "Click to choose what the ceiling is made of");
         }
 
+        refreshSource();
         const bool open = processor.state.state.getProperty (drawerProperty, true);
         if (open != drawerOpen)
         {
@@ -735,12 +823,67 @@ private:
             materials[i].onClick = [this, i] { chooseMaterial (static_cast<int> (i), materials[i].getScreenBounds()); };
             hero.addAndMakeVisible (materials[i]);
         }
+        source.onClick = [this] { chooseSource (source.getScreenBounds()); };
+        hero.addAndMakeVisible (source);
         setupToggle (hero, heroDelay, "delayon", "Delay");
         ping.setTooltip ("Sends a pulse of light through the room, without sound");
         ping.getProperties().set ("filled", true);
         ping.getProperties().set ("size", 16.0f);
         ping.onClick = [this] { room.ping(); };
         hero.addAndMakeVisible (ping);
+    }
+
+    // O objeto que soa: o que a pessoa escolheu ou, em Auto, o do cenário.
+    int chosenSource() const { return sala::sprite::findSource (processor.state.state.getProperty (sourceProperty).toString()); }
+    int arenaSource() const { return juce::jmax (0, sala::sprite::findSource (sala::allArenas()[static_cast<std::size_t> (sala::currentArena (processor.state))].source)); }
+
+    void refreshSource()
+    {
+        const int chosen = chosenSource(), now = chosen >= 0 ? chosen : arenaSource();
+        const auto& item = sala::sprite::sources[static_cast<std::size_t> (now)];
+        room.setSource (item.key);
+        if (now != sourceShown)
+        {
+            sourceShown = now;
+            source.text = item.name;
+            source.image = {};
+            source.repaint();
+        }
+        if (! source.image.isValid())
+        {
+            source.image = painter->objectThumbnail (item.key);
+            if (source.image.isValid())
+                source.repaint();
+            else if (! askedObjects && room.isReady()) // depois do primeiro fundo, uma a uma
+            {
+                askedObjects = true;
+                for (const auto& s : sala::sprite::sources)
+                    painter->requestObjectThumbnail (s.key);
+            }
+        }
+    }
+
+    void chooseSource (juce::Rectangle<int> screenArea)
+    {
+        const int chosen = chosenSource();
+        const auto& place = sala::sprite::sources[static_cast<std::size_t> (arenaSource())];
+        juce::PopupMenu menu;
+        menu.setLookAndFeel (&lookAndFeel);
+        menu.addSectionHeader ("Source");
+        const juce::String automatic = "Auto (" + juce::String (place.name) + ")";
+        menu.addCustomItem (100, std::make_unique<SourceItem> (automatic, painter->objectThumbnail (place.key), chosen < 0), nullptr, automatic);
+        for (std::size_t i = 0; i < sala::sprite::sources.size(); ++i)
+        {
+            const auto& item = sala::sprite::sources[i];
+            menu.addCustomItem (static_cast<int> (i) + 1, std::make_unique<SourceItem> (item.name, painter->objectThumbnail (item.key), chosen == static_cast<int> (i)), nullptr, item.name);
+        }
+        juce::Component::SafePointer<Content> safe (this);
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (screenArea), [safe] (int result) {
+            if (safe == nullptr || result <= 0)
+                return;
+            const juce::String key = result == 100 ? "" : sala::sprite::sources[static_cast<std::size_t> (result - 1)].key;
+            safe->processor.state.state.setProperty (sourceProperty, key, nullptr);
+        });
     }
 
     // Lista de materiais de uma superfície (0 = paredes, 1 = piso, 2 = teto).
@@ -964,7 +1107,7 @@ private:
             strip.setCurrent (place);
             heroLook.accent = leftArrow.accent = rightArrow.accent = juce::Colour (arena.accent);
             for (auto& m : materials)
-                m.accent = juce::Colour (arena.accent);
+                m.accent = source.accent = juce::Colour (arena.accent);
             hero.repaint();
             leftArrow.repaint();
             rightArrow.repaint();
@@ -1207,13 +1350,15 @@ private:
             k.name.setBounds (c.removeFromTop (16));
             k.value.setBounds (c);
         };
-        cell (0, *heroKnobs[0], 100);
-        cell (1, size, 126);
-        cell (2, *heroKnobs[1], 104);
-        ping.setBounds (r.removeFromRight (84).withSizeKeepingCentre (84, 48));
-        r.removeFromRight (8);
-        heroDelay.setBounds (r.removeFromRight (74).withSizeKeepingCentre (74, 36));
-        r.removeFromRight (10);
+        cell (0, *heroKnobs[0], 92);
+        cell (1, size, 118);
+        cell (2, *heroKnobs[1], 100);
+        source.setBounds (r.removeFromLeft (100).withSizeKeepingCentre (100, 48));
+        r.removeFromLeft (6);
+        ping.setBounds (r.removeFromRight (72).withSizeKeepingCentre (72, 48));
+        r.removeFromRight (6);
+        heroDelay.setBounds (r.removeFromRight (62).withSizeKeepingCentre (62, 36));
+        r.removeFromRight (6);
         const int w = (r.getWidth() - 12) / 3;
         for (auto& m : materials)
         {
@@ -1366,9 +1511,9 @@ private:
         const bool above = speaker.y - 90.0f >= free.getY();
         const auto first = above ? juce::Rectangle<float> (270.0f, 56.0f).withCentre ({ speaker.x, speaker.y - 62.0f }).constrainedWithin (free)
                                  : juce::Rectangle<float> (speaker.x + 60.0f, juce::jmax (speaker.y - 28.0f, 274.0f), 262.0f, 56.0f).constrainedWithin (free);
-        balloon (1, "Move the sound", "Drag the speaker or the listener", first, speaker.translated (above ? 0.0f : 18.0f, above ? -17.0f : 0.0f));
+        balloon (1, "Move the sound", "Drag the source or the listener", first, speaker.translated (above ? 0.0f : 18.0f, above ? -17.0f : 0.0f));
         balloon (3, "See it bounce", "Press PING", { bar.getRight() - 178.0f, y, 178.0f, 52.0f }, { button.getCentreX(), button.getY() - 2.0f });
-        balloon (2, "Change the room", "Drag W, L, H or click a wall", { bar.getX() + 336.0f, y, 252.0f, 52.0f }, { swatches.getCentreX(), swatches.getY() - 2.0f });
+        balloon (2, "Change the room", "Drag W, L, H or click a wall", { bar.getX() + 440.0f, y, 252.0f, 52.0f }, { swatches.getCentreX(), swatches.getY() - 2.0f });
     }
 
     void paintHeader (juce::Graphics& g)
@@ -1561,6 +1706,10 @@ private:
     SideArrow leftArrow { -1 }, rightArrow { 1 };
     Part hero, header, drawer, hints;
     std::array<MaterialButton, 3> materials { MaterialButton ("Walls"), MaterialButton ("Floor"), MaterialButton ("Ceiling") };
+    SourceButton source;
+    int sourceShown = -1;
+    bool askedObjects = false;
+    juce::SharedResourcePointer<sala::ArenaPainter> painter;
     sala::ResponseView response;
     sala::BandView bands;
 

@@ -45,7 +45,6 @@ struct Arena
     const char* tagline;  // frase curta em inglês
     const char* preset;   // preset de fábrica com que o cenário entra
     juce::uint32 accent;  // cor de destaque (0xffRRGGBB)
-    void (*paintBack) (juce::Graphics&, const ArenaView&);   // fundo opaco e adereços; guardado em imagem
-    void (*paintLive) (juce::Graphics&, const ArenaView&);   // luz e partículas, a cada quadro: barato (< 3 ms)
+    const char* source;   // o que soa ali se ninguém escolher outra coisa (ver ObjectSprite.h)
 };
 } // namespace sala

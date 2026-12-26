@@ -48,7 +48,7 @@ for i in range(38):
 torno([(0,.10),(.42,.10),(.50,.16),(.62,.16),(.70,.04),(.72,0)],our,(cxp,-.06,10.62),64,(1.35,1,1)).rotation_euler=(math.pi/2,0,0); lira=[(-.13,.30),(-.22,.16),(-.20,-.02),(-.09,-.16),(0,-.20),(.09,-.16),(.20,-.02),(.22,.16),(.13,.30)]; tubo([(cxp+a,-.21,10.62+b) for a,b in lira],.028,our); [cyl((cxp+q*.05,-.21,10.45),(cxp+q*.05,-.21,10.84),.006,our,n=6) for q in (-2,-1,0,1,2)]; cyl((cxp-.17,-.21,10.84),(cxp+.17,-.21,10.84),.018,our,n=10); box((cxp-.10,-.22,10.34),(cxp+.10,-.18,10.44),our,.01)
 for s in (-1,1):                                      # festões ao lado da cartela
     for t in range(26): u=t/25; x=cxp+s*(1.05+2.2*u); z=10.72-.34*math.sin(u*math.pi)-.05*u; [ball((x+(rnd()-.5)*.08,-.10-.05*rnd(),z+(rnd()-.5)*.12*(1+math.sin(u*math.pi))),.045+.035*rnd(),our,8) for _ in range(3)]
-# palco: concha de madeira, tubos de órgão, piano e orquestra vazia
+# palco: concha de madeira, tubos de órgão e orquestra vazia (o piano vem da janela)
 sd=9.5; pecas((px0-1.5,-2.2,pz),(1,0,0),(0,1,0),110,6,(pw+3)/110,(sd+2.2)/6,palco,gap=.0016,tilt=.0005,thick=.02,bond=0,ch=.0012)
 box((px0-1.5,-2.15,0),(px1+1.5,sd,pz-.02),k,0); prof=lambda u:-2.2-1.1*math.sin(u*math.pi)
 grid(lambda u,v:(px0-1.2+(pw+2.4)*u,prof(u),pz*v),60,4,mog); poly=[(px0-1.2+(pw+2.4)*i/40,prof(i/40)) for i in range(41)]
@@ -69,21 +69,12 @@ def torre(cx,n,r_,h0,h1,forma):
 torre(cxp,9,.115,2.9,4.6,1); torre(cxp-2.0,9,.075,1.9,3.0,0); torre(cxp+2.0,9,.075,1.9,3.0,0); torre(cxp-3.35,7,.095,2.5,3.7,1); torre(cxp+3.35,7,.095,2.5,3.7,1)
 box((cxp-4.4,oy-.45,pz),(cxp+4.4,oy+.3,pz+2.2),mog,.03); box((cxp-4.5,oy-.52,pz+2.2),(cxp+4.5,oy+.3,pz+2.36),mog,.03); [box((cxp-4.2+i*1.42,oy-.475,pz+.25),(cxp-3.0+i*1.42,oy-.44,pz+2.0),mog,.02) for i in range(6)]
 for a in (-4.25,-2.72,-1.25,1.25,2.72,4.25): box((cxp+a-.06,oy-.14,pz+2.36),(cxp+a+.06,oy+.1,pz+6.4),mogz,.02); ball((cxp+a,oy-.02,pz+6.5),.12,our,16)
-def piano(x,y,z,rot):
-    v=mat('laca',(.006,.006,.007),.07,coat=1); br=mat('marfim',(.74,.71,.62),.25); ol=[(-.76,0),(.76,0),(.76,.75),(.70,1.15),(.52,1.55),(.36,1.95),(.18,2.35),(-.10,2.62),(-.45,2.66),(-.70,2.45),(-.76,2.1)]
-    P=[plate(ol,[],.30,v,(0,0,.83),'xy',.012)]; t=plate([(-.76,.42),(.76,.42)]+ol[2:],[],.022,v,(0,0,0),'xy',.004); t.location=(-.76,0,.99); t.rotation_euler=(0,-.62,0); bpy.context.view_layer.update()
-    e=bpy.data.objects.new('e',None); sc.collection.objects.link(e); e.location=(-.76,0,.99); e.rotation_euler=(0,-.62,0); t.location=(.76,0,0); t.rotation_euler=(0,0,0); t.parent=e; P.append(t); P.append(cyl((.70,1.0,.98),(.42,1.0,1.83),.010,v,n=10)); P.append(plate([(a*.93,b*.96+.06) for a,b in ol if b>.3]+[(-.70,.42)],[],.01,our,(0,0,.965),'xy'))
-    P+=[box((-.70,-.02,.80),(.70,.16,.82),v,.004),box((-.68,-.03,.82),(.68,.12,.835),br,.002),box((-.76,-.05,.70),(.76,.02,.80),v,.006),box((-.45,.20,.98),(.45,.23,1.24),v,.006)]+[box((-.655+i*.0253*1.0,.04,.835),(-.644+i*.0253,.13,.848),k,.001) for i in range(52) if i%7 in (0,1,3,4,5)]
-    for a,b in ((-.62,.25),(.62,.25),(-.25,2.2)): P+=[cyl((a,b,.70),(a,b,.10),.065,v,r2=.035,n=20),cyl((a-.02,b,.05),(a+.02,b,.05),.05,lat,n=20)]
-    P.append(box((-.12,.25,.12),(.12,.30,.70),v,.01)); P+=[box((-.40,-.75,.45),(.40,-.40,.52),k,.03)]+[cyl((a,b,.45),(a,b,0),.022,v,n=10) for a in (-.33,.33) for b in (-.70,-.45)]
-    o=join(P); o.location=(x,y,z); o.rotation_euler=(0,0,rot); bpy.data.objects.remove(e)
-piano(cxp+2.3,.55,pz,math.radians(68))
 P=[soft((-.22,-.22,.43),(.22,.22,.48),k,.3),box((-.20,.20,.62),(.20,.225,.88),k,.012)]+[tubo([(s*.20,-.18,0),(s*.20,-.16,.43),(s*.20,.20,.43),(s*.19,.24,.9)],.011,c) for s in (-1,1)]+[tubo([(s*.20,.24,0),(s*.20,.18,.43)],.011,c) for s in (-1,1)]; cad=join(P); cad.location=(0,0,-20)
 P=tripe(0,0,1.0,.24,.22,k,.010)+[box((-.25,-.01,0),(.25,.01,.34),k,.004),box((-.20,-.018,.04),(-.005,-.012,.31),mat('partitura',(.72,.69,.60),.8),0),box((.005,-.018,.04),(.20,-.012,.31),mat('partitura2',(.70,.67,.58),.8),0)]; [q.__setattr__('location',Vector(q.location)+Vector((0,0,.98))) for q in P[-3:]]; estn=join(P); estn.location=(0,0,-20)
 for R_,n in ((3.0,9),(4.3,13),(5.6,15)):
     for i in range(n):
         a=math.pi*(.10+.80*i/(n-1)); x=cxp-.6+R_*math.cos(a)*1.02; y=-.2+R_*math.sin(a)*.98
-        if (Vector((x,y))-Vector((cxp+1.2,1.1))).length<2.0 or abs(x-cxp)>pw/2-.6: continue
+        if abs(x-cxp)>pw/2-.6: continue
         rt=a-math.pi/2; copy(cad,(x,y,pz),(0,0,rt+.2*(rnd()-.5)))
         if i%2==0: copy(estn,(x-.55*math.cos(a)+.2*rnd(),y-.55*math.sin(a),pz),(0,0,rt+math.pi+.2*(rnd()-.5)))
 cob=mat('cobre',(.72,.33,.16),.25,1)

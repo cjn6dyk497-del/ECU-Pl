@@ -123,8 +123,9 @@ add_guitar_plugin(Rig     "Rig"     Rig1 Distortion AAX_ePlugInCategory_Harmonic
 add_guitar_plugin(Coro    "Coro"    Cor1 "Pitch Shift" AAX_ePlugInCategory_PitchShift plugins/Coro/CoroPlugin.cpp plugins/Coro/CoroEditor.cpp)
 add_guitar_plugin(Sala    "Sala"    Sal1 Reverb     AAX_ePlugInCategory_Reverb     plugins/Sala/SalaPlugin.cpp plugins/Sala/SalaEditor.cpp)
 
-# Imagens dos cenários da Sala (feitas por tools/cenarios). As que faltarem usam o desenho antigo.
-file(GLOB SALA_PHOTO_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/plugins/Sala/assets/*.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/Sala/assets/*.png")
+# Imagens dos cenários e dos objetos da Sala (feitas por tools/cenarios).
+file(GLOB SALA_PHOTO_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/plugins/Sala/assets/*.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/Sala/assets/*.png"
+     "${CMAKE_CURRENT_SOURCE_DIR}/plugins/Sala/assets/objetos/*.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/Sala/assets/objetos/*.png")
 if(SALA_PHOTO_FILES)
     juce_add_binary_data(SalaPhotos HEADER_NAME SalaPhotos.h NAMESPACE SalaPhotos SOURCES ${SALA_PHOTO_FILES})
     target_link_libraries(Sala PRIVATE SalaPhotos)

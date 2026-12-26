@@ -72,7 +72,8 @@ tenta os próximos palpites, porque uma melodia de poucas notas cabe em mais de 
 
 ## Sala: reverb e delay numa sala que você vê
 
-Escolha as medidas, os materiais e a posição da fonte (alto-falante) e do ouvinte. O
+Quatorze lugares, da catedral à cabine de voz. Escolha as medidas, os materiais e a
+posição da fonte e do ouvinte (a cabeça de microfones). O
 desenho e o som usam a mesma conta: a cada ataque do áudio, a onda sai da fonte, bate
 nas paredes e perde força conforme o material, em câmera lenta.
 
@@ -80,8 +81,11 @@ nas paredes e perde força conforme o material, em câmera lenta.
 |---|---|---|
 | ![Workshop](docs/sala-workshop.png) | ![Studio](docs/sala-studio.png) | ![Tweed](docs/sala-tweed.png) |
 
-- **Arraste** o alto-falante, a cabeça ou as paredes; arraste o piso para girar. *Plan*
-  mostra a planta e *Ping* solta uma onda sem precisar de som.
+- **Arraste** a fonte, a cabeça ou as alças W, L e H; clique numa parede, no piso ou no
+  teto para trocar o material. *Plan* mostra a planta e *Ping* solta uma onda sem
+  precisar de som.
+- **Source** escolhe o que toca na sala: caixa, voz, violão, amplificador, bateria, piano
+  ou violoncelo. Muda só a imagem; em *Auto*, cada lugar tem o seu.
 - **Time response**: som direto, primeiras reflexões, cauda e repetições do delay.
   **RT60 by band**: quanto o reverb dura em cada faixa, do grave ao agudo.
 - **Decay** estica ou encurta o tempo natural da sala; **Size** aumenta tudo junto.
@@ -236,7 +240,7 @@ plugins/<Nome>/<Nome>Def.h         parâmetros, variações e ligação com o mo
 plugins/Rig/RigEngine.h            cadeia reordenável (sem JUCE)
 plugins/Rig/RigEditor.*            janela do Rig
 plugins/Coro/                      efeitos de voz: PitchBlock.h, VoiceFx.h, presets e janela
-plugins/Sala/                      RoomModel.h (geometria), RoomEngine.h (som), RoomView.h (desenho)
+plugins/Sala/                      RoomModel.h (geometria), RoomEngine.h (som), RoomView.h (cena), assets/ (fotos e objetos)
 common/plugin/Presets.h            presets de fábrica
 tests/                             testes dos motores
 tools/*_snapshot.cpp               imagens e testes das janelas

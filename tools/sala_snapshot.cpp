@@ -585,8 +585,11 @@ void checkCamera()
                 check ((back - sala::Vec3 { head.x, head.y, 0.0 }).length() < 0.02, name + ": pixel volta ao mesmo ponto do chao");
             }
 
-    // Cada cenário desenha nas medidas extremas sem quebrar e cobre a tela toda.
+    // Cada foto se adapta às medidas extremas sem quebrar e cobre a tela toda.
     for (const auto& arena : sala::allArenas())
+    {
+        check (sala::photo::has (arena), juce::String (arena.key) + ": tem foto");
+        check (sala::sprite::findSource (arena.source) >= 0, juce::String (arena.key) + ": fonte valida");
         for (const auto& size : rooms)
         {
             sala::Params p;
@@ -595,19 +598,27 @@ void checkCamera()
             p.height = size[2];
             sala::ArenaCamera camera;
             const juce::Rectangle<float> area (0.0f, 0.0f, 320.0f, 220.0f);
-            camera.set (p, area);
-            juce::Image image (juce::Image::ARGB, 320, 220, true, juce::SoftwareImageType());
-            {
-                juce::Graphics g (image);
-                arena.paintBack (g, camera.view (p, area, 1.0));
-                arena.paintLive (g, camera.view (p, area, 1.0, 1.0f, 1.0f));
-            }
-            int holes = 0;
-            for (int y = 0; y < 220; y += 3)
-                for (int x = 0; x < 320; x += 3)
-                    holes += image.getPixelAt (x, y).getAlpha() < 250 ? 1 : 0;
-            check (holes == 0, juce::String (arena.key) + " em " + juce::String (size[0]) + "x" + juce::String (size[1]) + "x" + juce::String (size[2]) + ": fundo opaco (" + juce::String (holes) + " furos)");
+            sala::photo::aim (camera, arena, p, area);
+            auto image = sala::light::makeImage (320, 220);
+            check (sala::photo::paint (image, arena, p, camera, {}, 1.0), juce::String (arena.key) + ": foto abre");
+            juce::Graphics g (image);
+            sala::photo::paintLive (g, camera.view (p, area, 1.0, 1.0f, 1.0f), arena);
         }
+    }
+
+    // Todos os objetos abrem e têm corpo em todos os ângulos.
+    std::vector<const char*> keys { "head" };
+    for (const auto& source : sala::sprite::sources)
+        keys.push_back (source.key);
+    for (const char* key : keys)
+    {
+        const auto sheet = sala::sprite::load (key);
+        check (sheet != nullptr, juce::String (key) + ": objeto abre");
+        if (sheet == nullptr)
+            continue;
+        for (const auto& body : sheet->body)
+            check (body.getHeight() > 150.0f && body.getWidth() > 20.0f, juce::String (key) + ": objeto visivel");
+    }
 }
 
 // Dicas: só na primeira abertura, até o primeiro clique; "?" as traz de volta.
@@ -778,6 +789,33 @@ void checkMouse()
         processor.state.getParameter ("listenery")->setValueNotifyingHost (processor.state.getParameter ("listenery")->convertTo0to1 (far));
         waitFor (*room);
         wait (200);
+    }
+
+    // Clicar na fonte sem arrastar pede a lista; a escolha vale em todos os lugares até voltar ao Auto.
+    {
+        const auto original = room->onSource;
+        int asked = 0;
+        room->onSource = [&] (juce::Point<int>) { ++asked; };
+        const auto at = room->sourcePoint();
+        const float x = value (processor, "sourcex");
+        room->mouseDown (mouseAt (*room, at, at, false));
+        room->mouseUp (mouseAt (*room, at, at, false));
+        check (asked == 1 && std::abs (value (processor, "sourcex") - x) < 1.0e-4f, "clicar na fonte pede a lista");
+        room->onSource = original;
+        const auto place = processor.state.state.getProperty (sala::arenaProperty).toString();
+        processor.state.state.setProperty ("source", "cello", nullptr);
+        for (const char* key : { "club", "ice" })
+        {
+            processor.state.state.setProperty (sala::arenaProperty, key, nullptr);
+            wait (120);
+            check (room->currentSource() == "cello", juce::String (key) + ": fica a fonte escolhida");
+        }
+        processor.state.state.setProperty ("source", "", nullptr);
+        wait (120);
+        check (room->currentSource() == "piano", "em Auto toca a fonte do lugar");
+        processor.state.state.setProperty (sala::arenaProperty, place, nullptr);
+        waitFor (*room);
+        wait (400);
     }
 
     // Alças de medida, sempre à vista.

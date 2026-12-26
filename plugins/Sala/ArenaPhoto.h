@@ -82,8 +82,11 @@ struct Summary
 {
     static constexpr int across = 48, down = 32;
     std::array<float, across * down> light {}; // claridade da imagem, 0..1
-    juce::Colour floor { 0xff30302e };         // cor média do chão no meio da sala
     bool ready = false;
+
+    // Para iluminar os objetos: o que se vê e a luz que chega, em linear. Só com a imagem inteira aberta.
+    std::array<Rgb, across * down> colours {}, arriving {};
+    bool lit = false;
 };
 
 struct Photo
@@ -324,24 +327,32 @@ namespace detail
     inline Summary summarise (const Raster& a)
     {
         Summary out;
-        std::array<double, 3> floor {};
-        int count = 0;
         for (int y = 0; y < Summary::down; ++y)
             for (int x = 0; x < Summary::across; ++x)
             {
                 const auto* p = a.px.data() + (static_cast<std::size_t> (y * a.h / Summary::down) * static_cast<std::size_t> (a.w) + static_cast<std::size_t> (x * a.w / Summary::across)) * 4;
-                out.light[static_cast<std::size_t> (y * Summary::across + x)] = static_cast<float> (0.3 * p[0] + 0.6 * p[1] + 0.1 * p[2]) / 255.0f;
-                if (y > Summary::down * 7 / 10 && std::abs (x - Summary::across / 2) < Summary::across / 6)
-                {
-                    for (std::size_t c = 0; c < 3; ++c)
-                        floor[c] += p[c];
-                    ++count;
-                }
+                const auto i = static_cast<std::size_t> (y * Summary::across + x);
+                out.light[i] = static_cast<float> (0.3 * p[0] + 0.6 * p[1] + 0.1 * p[2]) / 255.0f;
+                const auto linear = [] (int v) { return std::pow (static_cast<float> (v) / 255.0f, 2.2f); };
+                out.colours[i] = { linear (p[0]), linear (p[1]), linear (p[2]) };
             }
-        const auto mean = [&] (std::size_t c) { return static_cast<juce::uint8> (floor[c] / juce::jmax (1, count)); };
-        out.floor = juce::Colour (mean (0), mean (1), mean (2));
         out.ready = true;
         return out;
+    }
+
+    // A luz que chega a cada canto da imagem, de volta ao linear.
+    inline void addLight (Summary& out, const Photo::Light& light)
+    {
+        if (light.px.empty())
+            return;
+        for (int y = 0; y < Summary::down; ++y)
+            for (int x = 0; x < Summary::across; ++x)
+            {
+                const auto* p = light.px.data() + (static_cast<std::size_t> ((2 * y + 1) * light.h / (2 * Summary::down)) * static_cast<std::size_t> (light.w) + static_cast<std::size_t> ((2 * x + 1) * light.w / (2 * Summary::across))) * 4;
+                const auto linear = [] (int v) { return std::exp2 (static_cast<float> (v) / 512.0f - 10.0f); };
+                out.arriving[static_cast<std::size_t> (y * Summary::across + x)] = { linear (p[0]), linear (p[1]), linear (p[2]) };
+            }
+        out.lit = true;
     }
 
     inline std::shared_ptr<const Photo> read (const juce::String& key, bool whole)
@@ -360,6 +371,7 @@ namespace detail
                     readLight (light, *photo);
             }
             photo->summary = summarise (photo->levels[juce::jmin (photo->levels.size() - 1, static_cast<std::size_t> (4))]);
+            addLight (photo->summary, photo->light);
         }
         return photo;
     }
@@ -412,7 +424,8 @@ inline std::shared_ptr<const Photo> load (const Arena& arena, bool keep = true)
             s.recent.pop_back();
     }
     const juce::ScopedLock lock2 (s.summaries);
-    s.known[key] = photo->summary;
+    if (auto& known = s.known[key]; ! known.lit) // a miniatura não apaga o resumo completo
+        known = photo->summary;
     return photo;
 }
 
@@ -828,37 +841,10 @@ inline bool paint (juce::Image& out, const Arena& arena, const Params& p, const 
 }
 
 //==============================================================================
-// Cor média do chão perto do ouvinte, para tingir sombras e objetos.
-inline juce::Colour ambient (const Arena& arena, const Params& p)
-{
-    const auto floor = summary (arena).floor;
-    return p.floor == original (arena).floor ? floor : floor.withMultipliedSaturation (0.6f);
-}
-
 // Quanto da silhueta mostrar: some aos poucos quando o ouvinte chega na câmera.
 inline float listenerVisibility (const ArenaCamera& camera, Vec3 listener)
 {
     return smooth (0.8f, 1.5f, static_cast<float> (camera.depth (listener)));
-}
-
-// O ouvinte passou da câmera: uma etiqueta no pé da cena, do lado em que ele está.
-inline void paintBehindYou (juce::Graphics& g, juce::Rectangle<float> area, const ArenaCamera& camera, Vec3 listener, juce::Colour accent, const juce::Font& font)
-{
-    const float a = 1.0f - listenerVisibility (camera, listener);
-    if (a < 0.02f)
-        return;
-    const auto c = camera.toCamera (listener);
-    const float at = area.getCentreX() + static_cast<float> (juce::jlimit (-1.0, 1.0, c.x / juce::jmax (0.8, std::abs (c.z)))) * area.getWidth() * 0.35f;
-    const auto box = juce::Rectangle<float> (184.0f, 26.0f).withCentre ({ at, area.getBottom() - 18.0f }).constrainedWithin (area);
-    g.setColour (juce::Colours::black.withAlpha (0.66f * a));
-    g.fillRoundedRectangle (box, 13.0f);
-    juce::Path arrow;
-    arrow.addTriangle (box.getX() + 14.0f, box.getCentreY() - 3.5f, box.getX() + 24.0f, box.getCentreY() - 3.5f, box.getX() + 19.0f, box.getCentreY() + 4.5f);
-    g.setColour (accent.withAlpha (a));
-    g.fillPath (arrow);
-    g.setColour (juce::Colours::white.withAlpha (0.92f * a));
-    g.setFont (font);
-    g.drawText (camera.depth (listener) > 0.0 ? "YOU ARE RIGHT HERE" : "YOU, BEHIND THE VIEW", box.withTrimmedLeft (30.0f).withTrimmedRight (10.0f), juce::Justification::centredLeft);
 }
 
 // Vida da cena: poeira que só aparece onde a foto tem luz e brilha um pouco com a cauda.

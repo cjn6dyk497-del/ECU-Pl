@@ -63,7 +63,7 @@ for u in (.95,W-.95):
     box((u-.018,-9.2,H-.12),(u+.018,-.5,H-.085),k,.002)
     for yy in (-1.1,-3.2,-6.0,-8.7):
         t=(0 if u<3 else W,yy-.1,1.9); p=Vector((u,yy,H-.24)); d=(Vector(t)-p).normalized(); cyl((u,yy,H-.12),p,.010,k,n=12); cyl(p-d*.06,p+d*.08,.042,k,n=28,bv=.004); cyl(p+d*.081,p+d*.082,.034,bulb,n=24); spot(p+d*.10,t,95,warm,58,.6,.03)
-for u,t in ((1.3,(1.3,0,1.6)),(2.9,(2.6,0,.6)),(5.0,(5.6,-2.2,.5)),(6.2,(6.3,0,1.8))): spot((u,-1.35 if t[1]==0 else -3.6,H-.2),t,120,warm,60,.8,.04)
+for u,t in ((1.3,(1.3,0,1.6)),(2.9,(2.6,0,.6)),(5.3,(6.1,-5.2,.7)),(2.7,(1.75,-5.7,.4)),(6.2,(6.3,0,1.8))): spot((u,-1.35 if t[1]==0 else -7.0,H-.2),t,120 if t[1]==0 else 190,warm,60,.8,.04)
 # técnica atrás do vidro
 fr=wood('moldura',(.045,.020,.010),(.11,.048,.022),.3,1,0,.4)
 for a,b in (((wx0-.10,-.05,wz0-.10),(wx1+.10,.30,wz0)),((wx0-.10,-.05,wz1),(wx1+.10,.30,wz1+.10)),((wx0-.10,-.05,wz0),(wx0,.30,wz1)),((wx1,-.05,wz0),(wx1+.10,.30,wz1))): box(a,b,fr,.012)
@@ -98,21 +98,13 @@ area((3.75,2.6,2.95),(3.75,2.6,0),3.2,.5,32,(1,.72,.45)); area((3.75,3.6,2.9),(3
 cad=soft((3.45,.55,.62),(4.05,.72,1.18),k,.2); cyl((3.75,.8,.1),(3.75,.8,.5),.03,c)
 # aviso de gravação
 box((3.36,-.11,2.72),(4.14,-.0,3.02),k,.012); red=mat('rec',emit=(1,.045,.025),es=7); text('REC',(3.84,-.114,2.87),.215,red); cyl((3.50,-.11,2.87),(3.50,-.116,2.87),.034,red,n=32); box((3.385,-.114,2.745),(4.115,-.112,2.995),mat('acrilico',(.05,.006,.005),.15),0); area((3.75,-.25,2.87),(3.75,-2,2.6),.7,.25,3,(1,.08,.04))
-# tapete persa com bateria
-rug=mat('tapete',rough=1); g=G(rug); P=g.co('Object'); s=g.n.new('ShaderNodeSeparateXYZ'); g.t.links.new(P,s.inputs[0]); ax=g.math('ABSOLUTE',s.outputs[0]); ay=g.math('ABSOLUTE',s.outputs[1])
-borda=g.math('MAXIMUM',g.math('SUBTRACT',ax,1.35),g.math('SUBTRACT',ay,1.10)) # <0 no miolo; borda de 0 a 0.25
-v1=g('TexVoronoi',Vector=g('CombineXYZ',X=ax,Y=ay),Scale=7,distance='MANHATTAN'); campo=g.ramp(v1,(0,(.36,.24,.12)),(.16,(.24,.025,.020)),(.34,(.30,.035,.025)),(.42,(.025,.030,.075)),(.50,(.26,.028,.022)),interp='CONSTANT')
-v2=g('TexVoronoi',Vector=g('CombineXYZ',X=ax,Y=ay),Scale=11,distance='CHEBYCHEV'); fx=g.ramp(v2,(0,(.40,.29,.16)),(.2,(.20,.022,.020)),(.36,(.020,.026,.062)),interp='CONSTANT')
-m1=g.mix(g.math('GREATER_THAN',borda,0),campo,fx); lin=g.math('LESS_THAN',g.math('ABSOLUTE',g.math('SUBTRACT',borda,.02)),.018); lin2=g.math('LESS_THAN',g.math('ABSOLUTE',g.math('SUBTRACT',borda,.225)),.02)
-m1=g.mix(g.math('MAXIMUM',lin,lin2),m1,(.42,.31,.18,1)); m1=g.mix(.6,m1,g.ramp(g('TexNoise',Vector=P,Scale=2.4,Detail=8),(.3,.45),(.62,1.0)),'MULTIPLY'); g.out(Base_Color=m1,Normal=g.bump(g('TexNoise',Vector=P,Scale=330),.7,.005),Sheen_Weight=.3)
-o=box((-1.6,-1.35,0),(1.6,1.35,.011),rug,.004); o.location=(5.62,-1.78,.006); fj=fabric('franja',(.42,.35,.24))
-for i in range(130):
-    for sd in (-1,1): u=-3.10+i*.0206; box((5.62+sd*1.60,u,0),(5.62+sd*(1.66+rnd()*.02),u+.011,.005),fj,0)
-bateria(at=(5.62,-2.02,.012),rot=-.12)
-microfone(4.55,-2.75,1.55,.62,.55,'din'); microfone(6.95,-1.0,1.95,.75,2.6)
-# amplificadores, violões, piano vertical, biombos
-ampli(.70,.54,.27,at=(1.72,-.62,0),rot=.05); ampli(.60,.36,.30,(.05,.035,.022),(.30,.26,.18),(2.62,-.70,0),-.05,cab=.62); microfone(2.35,-1.35,.42,.30,.7,'din')
-violao((.62,-1.25,0),.42,False,((.50,.27,.09),(.74,.49,.22))); violao((1.18,-1.0,0),.15,True,((.32,.030,.018),(.48,.07,.03)),((.05,.02,.01),(.12,.04,.02)))
+# bateria no tapete, perto da câmera à direita
+import instrumentos as I
+I.drums(at=(6.05,-5.0,0),rot=-.34,casco=((.10,.040,.012),(.46,.20,.065)))
+microfone(7.15,-3.75,1.95,.80,3.6)
+# amplificadores no fundo, combo e violão perto, piano vertical, biombos
+I.E.caixa('american',(1.62,-.85,0),.05); I.E.cabecote('american',(1.62,-.80,.762),.05); I.E.caixa('british',(2.52,-.85,0),-.05); I.E.cabecote('british',(2.52,-.80,.762),-.05); microfone(2.10,-1.75,.42,.30,.9,'din')
+I.amp(at=(1.98,-5.0,0),rot=.34,estilo='creme'); I.guitar(at=(1.52,-6.35,0),rot=.36)
 def piano(x,y):
     v=wood('piano',(.035,.014,.007),(.095,.038,.017),.16,1.2,2,.9); br=mat('marfim',(.72,.68,.58),.25,coat=.5); P=[box((x,y-.76,.06),(x+.36,y+.76,1.24),v,.01),box((x-.02,y-.80,1.24),(x+.40,y+.80,1.275),v,.008),box((x+.30,y-.76,.60),(x+.66,y+.76,.68),v,.01),box((x,y-.80,0),(x+.64,y-.75,.94),v,.012),box((x,y+.75,0),(x+.64,y+.80,.94),v,.012),box((x+.36,y-.75,.68),(x+.44,y+.75,.80),v,.006),box((x+.36,y-.70,.12),(x+.375,y+.70,.56),v,.006),box((x+.36,y-.35,1.0),(x+.375,y+.35,1.02),v,.003)]
     for i in range(52): a=y-.735+i*.02825; P.append(box((x+.45,a+.0006,.68),(x+.62,a+.0276,.702),br,.001))
@@ -122,33 +114,32 @@ def piano(x,y):
     P+=[box((x+.375,y-.21,1.02),(x+.38,y,1.30),br,0),box((x+.375,y+.004,1.02),(x+.38,y+.21,1.30),br,0)]
     b=[box((x+.85,y-.42,.42),(x+1.17,y+.42,.47),v,.01),soft((x+.84,y-.42,.46),(x+1.18,y+.42,.53),k,.25)]+[box((x+.87+a*.24,y-.39+q*.74,0),(x+.92+a*.24,y-.34+q*.74,.42),v,.005) for a in (0,1) for q in (0,1)]
     join(P); join(b)
-piano(.10,-4.75)
+piano(.10,-3.55)
 def biombo(x,y,rot,w=1.15,h=1.55):
     P=[soft((-w/2+.05,-.045,.16),(w/2-.05,.045,h-.05),areia,.08)]
     for a,b in (((-w/2,-.06,.10),(w/2,.06,.16)),((-w/2,-.06,h-.05),(w/2,.06,h)),((-w/2,-.06,.10),(-w/2+.05,.06,h)),((w/2-.05,-.06,.10),(w/2,.06,h))): P.append(box(a,b,cloudw,.005))
     for u in (-w/2+.12,w/2-.12): P+=[box((u-.03,-.25,.045),(u+.03,.25,.10),cloudw,.006)]+[cyl((u-.012,v_,.024),(u+.012,v_,.024),.024,k,n=16) for v_ in (-.21,.21)]
     o=join(P); o.location=(x,y,0); o.rotation_euler=(0,0,rot)
-biombo(6.72,-3.85,math.radians(-68)); biombo(6.85,-5.1,math.radians(-84))
+biombo(5.45,-2.55,.10); biombo(6.65,-2.70,-.12)
 # microfone de voz com estante de partitura e fones
-microfone(1.55,-2.75,1.62,.55,.25); S=[*tripe(0,0,1.12,.26,.28,k),box((-.25,-.01,-.17),(.25,.0,.17),k,.004),box((-.25,-.06,-.17),(.25,0,-.16),k,.002)]
+microfone(2.05,-2.35,1.62,.55,.25); S=[*tripe(0,0,1.12,.26,.28,k),box((-.25,-.01,-.17),(.25,.0,.17),k,.004),box((-.25,-.06,-.17),(.25,0,-.16),k,.002)]
 pap=mat('papel',(.80,.78,.72),.8); ink=mat('tinta',(.05,.05,.05),.8); [setattr(o_,'location',Vector(o_.location)+Vector((0,0,1.25))) for o_ in S[5:]]
 S+=[box((-.21,-.014,1.10),(-.005,-.011,1.39),pap,0),box((.005,-.014,1.10),(.21,-.011,1.39),pap,0)]
 for i in range(8):
     for q in range(3):
         S+=[box((a,-.0155,1.36-i*.031-q*.005),(a+.17,-.0145,1.3606-i*.031-q*.005),ink,0) for a in (-.19,.025)]
-o=join(S); o.location=(2.55,-3.2,0); o.rotation_euler=(-.06,0,-.5)
-f=join([tubo([(.075*math.cos(a),0,.09*math.sin(a)) for a in [i*math.pi/8 for i in range(9)]],.008,k)]+[cyl((s*.062,0,-.015),(s*.092,0,-.015),.042,k,n=28,bv=.012) for s in (-1,1)]); f.location=(1.55,-2.79,1.44); f.rotation_euler=(0,0,.5)
-# banqueta e cabos no chão
-torno([(0,.66),(.16,.66),(.175,.68),(.17,.72),(.12,.74),(0,.742)],_m('couro preto',lambda:mat('couro',(.05,.022,.012),.4)),(1.05,-3.35,0))
-for i in range(4): a=i*math.pi/2+.4; cyl((1.05+.11*math.cos(a),-3.35+.11*math.sin(a),.66),(1.05+.21*math.cos(a),-3.35+.21*math.sin(a),0),.013,trim,n=12); b=a+math.pi/2; cyl((1.05+.18*math.cos(a),-3.35+.18*math.sin(a),.25),(1.05+.18*math.cos(b),-3.35+.18*math.sin(b),.25),.008,c,n=8)
+o=join(S); o.location=(2.45,-3.0,0); o.rotation_euler=(-.06,0,-.5)
+f=join([tubo([(.075*math.cos(a),0,.09*math.sin(a)) for a in [i*math.pi/8 for i in range(9)]],.008,k)]+[cyl((s*.062,0,-.015),(s*.092,0,-.015),.042,k,n=28,bv=.012) for s in (-1,1)]); f.location=(2.05,-2.39,1.44); f.rotation_euler=(0,0,.5)
+# cabos no chão
 cab=mat('cabo',(.014,.014,.015),.5)
 def cabo(pts,r=.0042): tubo([(a,b,r+.001) for a,b in pts],r,cab)
 def rolo(x,y,r,n=4): return [(x+(r+.006*i)*math.cos(i*.7),y+(r*.8+.005*i)*math.sin(i*.7)) for i in range(n*9)]
-cabo([(1.62,-2.8),(1.75,-3.1),(1.5,-3.6),(.95,-3.9)]+rolo(.75,-3.75,.13)); cabo([(1.72,-.9),(1.6,-1.3),(1.1,-1.5),(.9,-1.35)]); cabo([(2.35,-1.4),(2.7,-1.7),(3.0,-1.2),(3.1,-.5),(3.05,-.05)]); cabo([(4.55,-2.8),(4.2,-2.6),(4.1,-1.4),(4.25,-.4),(4.2,-.05)]); cabo([(6.95,-1.0),(6.9,-.5),(5.9,-.25),(4.6,-.2),(4.3,-.05)])
+cabo([(2.05,-2.4),(2.2,-2.6),(1.9,-2.7),(1.75,-2.2)]+rolo(1.55,-2.0,.13)); cabo([(2.10,-1.8),(2.7,-1.9),(3.0,-1.2),(3.1,-.5),(3.05,-.05)]); cabo([(7.15,-3.75),(6.9,-3.2),(6.0,-3.0),(4.75,-2.7),(4.5,-1.2),(4.3,-.05)])
 box((4.05,-.09,.24),(4.45,0,.46),k,.006)
 for i in range(8): cyl((4.10+i*.043,-.09,.35 if i%2 else .40),(4.10+i*.043,-.094,.35 if i%2 else .40),.013,c,n=16)
 # luz geral fraca, vinda de trás da câmera
 area((W/2,-L+.15,3.5),(W/2,-4,1.0),5,.8,75,(1,.86,.70))
+area((4.6,-8.3,3.3),(6.0,-5.0,.7),1.6,1.0,46,(1,.85,.68),120); area((3.0,-8.2,3.3),(1.7,-5.4,.6),1.4,1.0,20,(1,.85,.68),120); spot((1.9,-3.6,H-.2),(.35,-3.6,.9),110,warm,60,.8,.04)
 for o in sc.objects:                                 # luz de apoio não aparece como retângulo no reflexo do piso
     if o.type=='LIGHT' and o.data.type=='AREA': o.visible_glossy=False
 deliver('studio',float(os.environ.get('EXPO',1.3)),spp=64)

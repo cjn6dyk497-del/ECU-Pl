@@ -40,9 +40,12 @@ rr=lambda w,h,r_:[(sx*(w-r_)+r_*math.cos(a+b),sz*(h-r_)+r_*math.sin(a+b)) for sx
 neon([(X(a),Y,Z(b)) for a,b in rr(.95,.37,.16)],.0125,ros,5,True); neon([(X(a),Y,Z(b)) for a,b in rr(1.0,.42,.18)],.009,azu,5,True)
 area((W/2,-.5,2.62),(W/2,-4,1.5),2,.8,26,(1,.20,.42))
 # instrumentos no palco
-box((W/2-1.05,-1.95,sh),(W/2+1.05,-.35,sh+.22),k,.01); bateria((.26,.018,.020),(W/2,-1.35,sh+.22),0,'shell verm',(.16,.15,.14))
-ampli(.76,.56,.28,at=(2.05,-.72,sh),rot=.06,cab=.72); ampli(.62,.50,.27,(.05,.035,.02),(.30,.25,.17),(2.95,-.68,sh),0); ampli(.62,.36,.40,(.015,.015,.017),(.03,.03,.032),(6.75,-.74,sh),-.08,cab=.86)
-violao((3.42,-1.05,sh),.25,True,((.40,.20,.05),(.72,.45,.13)),((.05,.02,.01),(.12,.04,.02))); violao((6.15,-1.2,sh),-.3,True,((.015,.02,.05),(.03,.05,.11)),((.02,.02,.03),(.03,.03,.05)))
+import instrumentos as I
+box((W/2-1.32,-2.30,sh),(W/2+1.32,-.28,sh+.18),k,.01); I.drums((W/2,-1.27,sh+.18),0,((.075,.010,.008),(.30,.040,.024)),(.34,.31,.27))
+I.E.caixa('original',(1.75,-.85,sh),.08); I.E.cabecote('original',(1.75,-.80,sh+.762),.08); I.amp((2.70,-1.55,sh),.10,'tweed'); I.E.caixa('modern',(6.95,-.85,sh),-.08); I.E.cabecote('modern',(6.95,-.80,sh+.762),-.08); I.amp((6.30,-1.65,sh),-.12,'preto',I.explosao((.10,.30,.34),(.02,.09,.12),(.006,.012,.016)))
+# piano de cauda no salão, à esquerda, tampa para a pista
+I.piano((1.82,-7.0,0),1.14)
+for p,t,e in (((3.3,-9.0,H-.35),(1.8,-7.1,.8),4200),((1.0,-4.4,H-.35),(1.9,-6.7,1.1),1500)): spot(p,t,e,(1,.72,.46) if e>999 else (.45,.35,1),38,.7,.07); q=Vector(p); d=(Vector(t)-q).normalized(); cyl(q-d*.30,q-d*.02,.085,k,r2=.105,n=28,bv=.004)
 for x,y,h,a in ((W/2,-2.75,1.50,-math.pi/2),(2.6,-2.6,1.48,-1.5),(6.45,-2.6,1.50,-1.65)): o=microfone(x,y,h,.30,a,'din'); o.location.z=sh
 def retorno(x,y,rot):
     P=[malha('w',[(-.30,0,0),(.30,0,0),(.30,.42,0),(-.30,.42,0),(-.30,.05,.16),(.30,.05,.16),(.30,.40,.36),(-.30,.40,.36)],[(0,1,2,3),(4,7,6,5),(0,4,5,1),(1,5,6,2),(2,6,7,3),(3,7,4,0)],k)]; g_=_m('tela metal',lambda:mat('telametal',(.03,.03,.033),.5,.6)); o=box((-.28,-.20,0),(.28,.20,.012),g_,.004); o.location=(0,.225,.268); o.rotation_euler=(.52,0,0); P.append(o)
@@ -97,8 +100,8 @@ def banqueta(x,y,h=.76,enc=False):
 bq=banqueta(bx-.52,by0+.45)
 for i in range(1,8): copy(bq,(bx-.50-.08*rnd(),by0+.45+i*.78+.06*rnd(),0),(0,0,rnd()*6))
 # esquerda: sofá de couro encostado, mesas altas e velas
-for i in range(4):
-    y=-11.6+i*1.75; box((.02,y,.0),(.58,y+1.70,.24),k,.01); soft((.04,y+.01,.24),(.66,y+1.69,.46),couro,.30,wr=.004)
+for i in range(2):
+    y=-12.0+i*1.75; box((.02,y,.0),(.58,y+1.70,.24),k,.01); soft((.04,y+.01,.24),(.66,y+1.69,.46),couro,.30,wr=.004)
     for j in range(5): soft((.02,y+.02+j*.336,.42),(.20,y+.345+j*.336,1.02),couro,.35,wr=.003)
     box((0,y,1.0),(.16,y+1.70,1.06),mad,.01)
     tx,ty_=1.12,y+.85; torno([(0,.70),(.30,.70),(.31,.71),(.31,.73),(.30,.74),(0,.74)],madx,(tx,ty_,0),48); cyl((tx,ty_,.02),(tx,ty_,.70),.032,k,n=20); torno([(0,0),(.22,0),(.22,.012),(.05,.03)],k,(tx,ty_,0),40)
@@ -126,6 +129,7 @@ for i in range(70):                                  # pontinhos de luz do globo
 cb=mat('cabo',(.012,.012,.013),.5)
 for p in ([(W/2,-2.75),(4.2,-2.4),(3.6,-2.6),(3.1,-1.6),(2.9,-1.0)],[(2.6,-2.6),(2.2,-2.2),(1.6,-2.5),(1.3,-1.6),(1.4,-.5)],[(6.45,-2.6),(6.9,-2.3),(6.7,-1.7),(7.4,-1.3),(7.5,-.5)]): tubo([(a,b,sh+.006) for a,b in p],.0045,cb)
 for x in (4.25,2.35,6.7): box((x,-3.0,sh),(x+.15,-2.79,sh+.002),mat('lista',(.6,.58,.52),.8),0,(0,0,.2*rnd()))
+area((3.6,-8.6,3.0),(1.7,-7.0,.9),1.6,1.0,46,(1,.74,.52),95)
 # contraluz no pano de fundo, luz de frente e luz geral de serviço
 for i,q in enumerate('mvbvm'): x=sx0+.7+i*(sx1-sx0-1.4)/4; spot((x,-.55,sh+.08),(x,-.12,2.4),800,cor[q],95,.9,.08); box((x-.09,-.62,sh),(x+.09,-.48,sh+.12),k,.01)
 for x,t in ((2.6,3.4),(6.4,5.4)): spot((x,-6.2,H-.35),(t,-1.3,sh+.7),1900,(1,.74,.50),40,.7,.06); d=(Vector((t,-1.3,sh+.7))-Vector((x,-6.2,H-.35))).normalized(); q=Vector((x,-6.2,H-.36)); cyl(q-d*.32,q-d*.02,.085,k,r2=.105,n=28,bv=.004); cyl(q-d*.17,(x,-6.03,H-.2),.012,aco,n=10)
@@ -135,4 +139,4 @@ def post(img,z,pos):
     img=feixes(img,pos,eye,F,.010,alcance=16); d=np.minimum(np.where(z>1e4,14,z),14)[...,None]; f=1-np.exp(-d*.010); return img*(1-f)+f*np.array((.10,.045,.13))
 for o in sc.objects:                                 # luz de apoio não aparece como retângulo no reflexo do piso
     if o.type=='LIGHT' and o.data.type=='AREA': o.visible_glossy=False
-deliver('club',float(os.environ.get('EXPO',1.2)),post=post,spp=36)
+deliver('club',float(os.environ.get('EXPO',1.35)),post=post,spp=36)
