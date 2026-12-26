@@ -35,12 +35,15 @@ camada(abre(SRC+'/punho.png'),'punho'); camada(abre(SRC+'/punho-off.png'),'punho
 for q in PEDAIS:
     camada(abre(f'{SRC}/pedal-{q}.png'),'pedal_'+q); [grava(abre(f'{SRC}/pedal-{q}-{n}.png'),f'pedal_{q}_{m}',92) for n,m in (('off','off'),('chave-1','left'),('chave1','right'))]
 for q in CAIXAS: i=abre(f'{SRC}/caixa-{q}.png'); camada(i.resize((i.width//2,i.height//2),Image.LANCZOS) if i else None,'cab_'+q)
-i=abre(SRC+'/cone.png'); grava(Image.alpha_composite(Image.new('RGBA',i.size,(10,9,8,255)),i.convert('RGBA')) if i else None,'cone')
+def neutra(img):
+    # o alto-falante serve para as cinco caixas: o couro vermelho da foto vira preto
+    a=np.array(img).astype('f4'); r,g=a[...,0],a[...,1]; m=np.clip((r-1.27*g-3)/9,0,1)[...,None]; l=a[...,:3].mean(-1,keepdims=True)*.55; a[...,:3]=a[...,:3]*(1-m)+l*np.array([1.03,1,.96])*m; return Image.fromarray(a.clip(0,255).astype('uint8'))
+i=abre(SRC+'/cone.png'); i=neutra(i.convert('RGBA')) if i else None; grava(Image.alpha_composite(Image.new('RGBA',i.size,(10,9,8,255)),i.convert('RGBA')) if i else None,'cone')
 for q in MICS: camada(abre(f'{SRC}/mic-{q}.png'),'mic_'+q)
 def filme(img):
     # a sombra some antes da borda de cada quadro (3,2 raios), para não aparecer um quadrado em volta do knob
     if img is None: return
-    n=img.width//16; y,x=np.mgrid[0:n,0:n]; d=np.hypot(x-(n-1)/2,y-(n-1)/2)/(n/3.2); m=np.clip((1.55-d)/.42,0,1); m=m*m*(3-2*m); a=np.array(img.convert('RGBA')); a[...,3]=(a[...,3]*np.tile(m,(8,16))).astype('uint8'); return Image.fromarray(a)
+    n=img.width//16; y,x=np.mgrid[0:n,0:n]; dx=(x-(n-1)/2)*1.19; dy=y-(n-1)/2; dy=np.where(dy<0,dy*1.19,dy); d=np.hypot(dx,dy)/(n/3.2); m=np.clip((1.55-d)/.42,0,1); m=m*m*(3-2*m); a=np.array(img.convert('RGBA')); a[...,3]=(a[...,3]*np.tile(m,(8,16))).astype('uint8'); return Image.fromarray(a)
 for q in FILMES: camada(filme(abre(f'{KN}/film-{q}.png')),'film_'+q.replace('-creme',''),90)
 # ---- medidas ----
 f=lambda v:('%.5g'%v+('' if '.' in '%.5g'%v or 'e' in '%.5g'%v else '.0'))+'f'

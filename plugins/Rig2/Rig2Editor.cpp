@@ -879,13 +879,13 @@ private:
         paintStage (g, images.get(), stage);
         const auto& place = rig2::places()[static_cast<std::size_t> (stage.place)];
         const auto area = stageView.getLocalBounds().toFloat();
-        g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.55f), 0.0f, area.getBottom(), juce::Colours::transparentBlack, 0.0f, area.getBottom() - 120.0f, false));
+        g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.72f), 0.0f, area.getBottom(), juce::Colours::transparentBlack, 0.0f, area.getBottom() - 120.0f, false));
         g.fillRect (area.withTop (area.getBottom() - 120.0f));
         g.setColour (juce::Colours::white);
         g.setFont (titleFont (look.skinIndex, 30.0f));
         g.drawText (place.name, juce::Rectangle<float> (24.0f, area.getBottom() - 66.0f, 380.0f, 34.0f), juce::Justification::centredLeft);
-        g.setFont (words (14.0f, false));
-        g.setColour (juce::Colour (place.accent).interpolatedWith (juce::Colours::white, 0.35f));
+        g.setFont (words (14.0f, true));
+        g.setColour (juce::Colour (place.accent).interpolatedWith (juce::Colours::white, 0.72f));
         g.drawText (place.tagline, juce::Rectangle<float> (24.0f, area.getBottom() - 34.0f, 380.0f, 20.0f), juce::Justification::centredLeft);
         if (! static_cast<bool> (state.state.getProperty (hintProperty, false)))
         {
@@ -1278,8 +1278,14 @@ private:
         if (! kept.isValid())
         {
             const bool here = sceneOf (stage.place) != nullptr && key == sceneOf (stage.place)->key;
-            if (const auto& photo = images->photo (key); photo.isValid())
-                kept = photo.rescaled (photo.getWidth() * 5 / 12, photo.getHeight() * 5 / 12, juce::Graphics::highResamplingQuality);
+            Stage model; // o lugar montado, com o equipamento de fábrica
+            for (int i = 0; i < 4; ++i)
+                if (const auto* info = sceneOf (i); info != nullptr && key == info->key)
+                    model.place = i;
+            kept = juce::Image (juce::Image::RGB, 640, sceneH / 2, true, juce::SoftwareImageType());
+            juce::Graphics g (kept);
+            g.addTransform (juce::AffineTransform::scale (0.5f));
+            paintStage (g, images.get(), model);
             if (! here && sceneOf (stage.place) != nullptr)
                 images->keepOnlyPlace (sceneOf (stage.place)->key);
         }

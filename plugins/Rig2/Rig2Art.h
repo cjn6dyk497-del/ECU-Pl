@@ -109,6 +109,13 @@ inline void drawKnob (juce::Graphics& g, Store& store, int style, juce::Point<fl
     g.setOpacity (1.0f);
     const auto cell = film.getClippedImage ({ (frame % filmColumns) * side, (frame / filmColumns) * side, side, side });
     g.drawImage (cell, to);
+    if (juce::String (filmKeys[static_cast<std::size_t> (style)]) == "copo") // a marca de fábrica é pequena: um risco claro mostra o valor de longe
+    {
+        const float angle = juce::degreesToRadians (270.0f * (static_cast<float> (frame) / (filmFrames - 1) - 0.5f));
+        const auto at = [&] (float d) { return centre.getPointOnCircumference (d * r, angle); };
+        g.setColour (juce::Colour (0xfff4ead2));
+        g.drawLine ({ at (0.56f), at (0.94f) }, juce::jmax (1.6f, 0.085f * r));
+    }
 }
 
 struct Vec
