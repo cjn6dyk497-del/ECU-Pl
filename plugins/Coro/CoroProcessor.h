@@ -145,6 +145,7 @@ public:
     float takeOutputPeak() { return outputPeak.exchange (0.0f); }
     float getDetectedHz() const { return detected.load(); }
     float getTargetHz() const { return target.load(); }
+    coro::KeyFinder& getKeyFinder() { return engine.getKeyFinder(); }
 
     coro::Settings readSettings (const HostInfo& host) const
     {

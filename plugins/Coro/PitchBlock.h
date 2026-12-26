@@ -63,7 +63,7 @@ public:
             v.glideReady = false;
         }
         correction = slowCorrection = 0.0;
-        tuneNote = harmonyNote = noNote;
+        tuneChoice = harmonyChoice = Chooser();
         snapNext = true;
         applyTargets();
     }
@@ -159,8 +159,19 @@ private:
     struct Note
     {
         double time = -1.0e9, note = 0.0, correction = 0.0;
+        double fast = 0.0, slow = 0.0; // estado da correção, para refazer quadros recentes
         int harmonyNote = 60;
         bool voiced = false;
+    };
+
+    // Qual nota da escala o cantor quer. Trocar pede evidência: quanto a nova nota está mais
+    // perto que a atual, somado no tempo. Um salto de 2 st convence em ~15 ms; vibrato, portamento
+    // e notas de passagem, que mal cruzam o meio do caminho, não trocam nada.
+    struct Chooser
+    {
+        static constexpr double needed = 0.030; // semitom x segundo
+        int note = noNote, pending = 0;         // pending: quadros desde que a dúvida começou
+        double evidence = 0.0;
     };
 
     double toHz (double note) const { return 440.0 * std::pow (2.0, (note - 69.0) / 12.0); }
@@ -177,8 +188,8 @@ private:
     // A harmonia nas pentatônicas usa a escala completa, para a terça ser uma terça.
     int harmonyScale() const { return scale == majorPenta ? static_cast<int> (majorScale) : scale == minorPenta ? static_cast<int> (minorScale) : scale; }
 
-    // Nota da escala mais próxima. Só troca de nota passando 0,15 st do meio do caminho.
-    int nearest (double note, int scaleIndex, int current) const
+    // Nota da escala mais próxima.
+    int nearest (double note, int scaleIndex) const
     {
         const int middle = static_cast<int> (std::lround (note));
         int best = middle;
@@ -189,9 +200,43 @@ private:
                 distance = std::abs (note - k);
                 best = k;
             }
-        if (current != noNote && inScale (current - key, scaleIndex) && std::abs (note - current) < distance + 0.30)
-            return current;
         return best;
+    }
+
+    // Atualiza a escolha; devolve quantos quadros anteriores já pertenciam à nota nova.
+    int choose (Chooser& c, double note, int scaleIndex, bool fresh, double dt, double needed = Chooser::needed) const
+    {
+        const int candidate = nearest (note, scaleIndex);
+        if (fresh || c.note == noNote || ! inScale (c.note - key, scaleIndex))
+        {
+            c.note = candidate;
+            c.evidence = 0.0;
+            c.pending = 0;
+            return 0;
+        }
+        const double advantage = std::abs (note - c.note) - std::abs (note - candidate);
+        if (candidate != c.note)
+        {
+            c.evidence += dt * advantage;
+            ++c.pending;
+        }
+        else if (c.evidence > 0.0)
+        {
+            c.evidence -= dt * 1.0; // de volta à nota: a dúvida se desfaz
+            ++c.pending;
+        }
+        if (c.evidence <= 0.0)
+        {
+            c.evidence = 0.0;
+            c.pending = 0;
+        }
+        if (candidate == c.note || c.evidence < needed)
+            return 0;
+        const int since = c.pending - 1;
+        c.note = candidate;
+        c.evidence = 0.0;
+        c.pending = 0;
+        return since;
     }
 
     // Semitons do intervalo a partir de uma nota da escala: a terça sai maior ou menor conforme o grau.
@@ -308,30 +353,58 @@ private:
         {
             n.note = toNote (fs / frame.period);
             const bool onset = numFrames == 0 || ! track[static_cast<std::size_t> ((numFrames - 1) % trackSize)].voiced;
-            updateTune (n, onset, dt);
+            // Os quadros da dúvida que ainda não saíram são refeitos com a nota certa: a análise
+            // anda à frente do som, então a troca quase não atrasa.
+            // Com Speed baixo a própria lentidão já esconde a dúvida, e segurar a nota antiga só
+            // atrasaria a chegada: decide antes.
+            const double speed = std::clamp (tune.speed * 0.01, 0.0, 1.0);
+            const int late = choose (tuneChoice, n.note, scale, onset, dt, Chooser::needed * (0.13 + 0.87 * speed * speed));
+            const int from = earlierFrames (late);
+            if (from > 0)
+            {
+                const Note& before = track[static_cast<std::size_t> ((numFrames - from - 1) % trackSize)];
+                correction = before.fast;
+                slowCorrection = before.slow;
+                for (int k = from; k > 0; --k)
+                    updateTune (track[static_cast<std::size_t> ((numFrames - k) % trackSize)], false, k == from, dt);
+            }
+            updateTune (n, onset, late > 0 && from == 0, dt);
             // Com Tune ligado, o grau vem da nota já corrigida.
-            const double base = (tune.on ? static_cast<double> (tuneNote) : n.note) + (pitchLeads() ? pitchShift : 0.0);
-            harmonyNote = nearest (base, harmonyScale(), onset ? noNote : harmonyNote);
-            n.harmonyNote = harmonyNote;
+            const double base = (tune.on ? static_cast<double> (tuneChoice.note) : n.note) + (pitchLeads() ? pitchShift : 0.0);
+            const int lateHarmony = earlierFrames (std::max (choose (harmonyChoice, base, harmonyScale(), onset || tune.on, dt), tune.on ? late : 0));
+            n.harmonyNote = harmonyChoice.note;
+            for (int k = lateHarmony; k > 0; --k)
+                track[static_cast<std::size_t> ((numFrames - k) % trackSize)].harmonyNote = n.harmonyNote;
         }
         track[static_cast<std::size_t> (numFrames % trackSize)] = n;
         ++numFrames;
     }
 
-    void updateTune (Note& n, bool onset, double dt)
+    // Quantos dos últimos quadros dá para refazer: só os da mesma emissão de voz.
+    int earlierFrames (int wanted) const
     {
-        const int previous = tuneNote;
-        tuneNote = nearest (n.note, scale, onset ? noNote : tuneNote);
-        const double error = tuneNote - n.note;
+        const int most = static_cast<int> (std::min<std::int64_t> (numFrames - 1, trackSize / 2));
+        int count = 0;
+        while (count < std::min (wanted, most) && track[static_cast<std::size_t> ((numFrames - count - 2) % trackSize)].voiced)
+            ++count;
+        return count;
+    }
+
+    void updateTune (Note& n, bool onset, bool changed, double dt)
+    {
+        const double error = tuneChoice.note - n.note;
         const double speed = std::clamp (tune.speed * 0.01, 0.0, 1.0);
         const double seconds = 0.35 * std::pow (1.0 - speed, 2.5);
         const double follow = seconds < 1.0e-4 ? 1.0 : 1.0 - std::exp (-dt / seconds);
         if (onset)
             correction = slowCorrection = error * speed * speed; // lenta: entra na nota cantada e vai até a certa
-        if (tuneNote != previous)
+        if (changed)
             slowCorrection = error;
         correction += follow * (error - correction);
         slowCorrection += (1.0 - std::exp (-dt / 0.30)) * (error - slowCorrection);
+
+        n.fast = correction;
+        n.slow = slowCorrection;
 
         // Humanize: devolve parte do vibrato e acrescenta uma deriva de poucos cents.
         const double human = std::clamp (tune.humanize * 0.01, 0.0, 1.0);
@@ -541,6 +614,6 @@ private:
     Ramp tuneMix, pitchMix;
     double tuneBlend = 0.0, pitchShift = 0.0, pitchFormant = 0.0, harmonyFormant = 0.0, slide = 0.1;
     double correction = 0.0, slowCorrection = 0.0;
-    int tuneNote = noNote, harmonyNote = noNote;
+    Chooser tuneChoice, harmonyChoice;
 };
 } // namespace coro

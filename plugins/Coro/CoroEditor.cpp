@@ -866,6 +866,10 @@ public:
         };
         keyAttachment = attachBox (keyBox, globals[0]);
         scaleAttachment = attachBox (scaleBox, globals[1]);
+        findKeyButton.setTitle ("Find key");
+        findKeyButton.setTooltip ("Press it and sing or play your track. Coro listens for a while and sets Key and Scale for you.");
+        findKeyButton.onClick = [this] { findKeyClicked(); };
+        addAndMakeVisible (findKeyButton);
         mixKnob.attach (*this, processor.state, "mix", globals[2]);
         outputKnob.attach (*this, processor.state, "output", globals[3]);
 
@@ -900,6 +904,7 @@ public:
             applySkin();
         meters.update (processor.takeInputPeak(), processor.takeOutputPeak());
         visor.update (processor.getDetectedHz(), processor.getTargetHz(), keyBox.getSelectedId() - 1, scaleBox.getSelectedId() - 1);
+        pollKeyFinder();
         if (++ticks % 6 == 0)
             refreshPreset();
     }
@@ -919,6 +924,7 @@ public:
         auto r = strip.reduced (skinIndex == tweed ? 26 : 22, skinIndex == tweed ? 12 : 10);
         keyArea = r.removeFromLeft (236);
         keyArea = keyArea.withSizeKeepingCentre (keyArea.getWidth(), 80);
+        findKeyButton.setBounds (keyArea.getRight() - 96, keyArea.getY() - 3, 96, 19);
         auto rows = keyArea.withTrimmedTop (20);
         keyBox.setBounds (rows.removeFromTop (27).withTrimmedLeft (52));
         rows.removeFromTop (6);
@@ -964,6 +970,57 @@ public:
 private:
     int sideMargin() const { return skinIndex == tweed ? 28 : 20; }
 
+    // Procura do tom: ouvir -> aplicar o melhor palpite -> "Next guess" troca pelos seguintes,
+    // porque uma melodia de poucas notas cabe em mais de um tom.
+    void findKeyClicked()
+    {
+        auto& finder = processor.getKeyFinder();
+        if (finder.isListening())
+        {
+            finder.stop();
+            guess = -1;
+        }
+        else if (guess >= 0 && guess < 3)
+            applyGuess (guess + 1);
+        else
+        {
+            guess = -1;
+            finder.start();
+        }
+        pollKeyFinder();
+    }
+
+    void applyGuess (int index)
+    {
+        guess = index;
+        guessTicks = 0;
+        const auto found = processor.getKeyFinder().guesses()[static_cast<std::size_t> (index)];
+        for (const auto& [id, value] : { std::pair<const char*, int> { "key", found.key }, { "scale", found.scale } })
+            if (auto* param = processor.state.getParameter (id))
+            {
+                param->beginChangeGesture();
+                param->setValueNotifyingHost (param->convertTo0to1 (static_cast<float> (value)));
+                param->endChangeGesture();
+            }
+    }
+
+    void pollKeyFinder()
+    {
+        auto& finder = processor.getKeyFinder();
+        if (finder.isListening() && finder.progress() >= 1.0)
+        {
+            finder.stop();
+            applyGuess (0);
+        }
+        if (guess >= 0 && ++guessTicks > 30 * 30)
+            guess = -1; // depois de meio minuto o botão volta ao começo
+        const auto text = finder.isListening() ? "Sing... " + juce::String (juce::roundToInt (100.0 * finder.progress())) + "%"
+                        : guess >= 0 && guess < 3 ? juce::String ("Next guess")
+                                                  : juce::String ("Find key");
+        if (findKeyButton.getButtonText() != text)
+            findKeyButton.setButtonText (text);
+    }
+
     void applySkin()
     {
         skinIndex = loadSkin (processor.state);
@@ -992,6 +1049,8 @@ private:
             box->setColour (juce::ComboBox::textColourId, p.accent);
             box->setColour (juce::ComboBox::arrowColourId, p.accent);
         }
+        findKeyButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff14110f));
+        findKeyButton.setColour (juce::TextButton::textColourOffId, p.accent);
         for (auto* k : { &mixKnob, &outputKnob })
             k->style (ink, dark ? ledAmber : ink, skinIndex == oficina);
 
@@ -1142,7 +1201,7 @@ private:
     SkinLookAndFeel lookAndFeel;
     std::array<std::unique_ptr<ModuleView>, coro::numEffects> views;
     PresetButton presetButton;
-    juce::TextButton previous, next, bypassButton { "Bypass" };
+    juce::TextButton previous, next, bypassButton { "Bypass" }, findKeyButton { "Find key" };
     juce::ComboBox layoutBox, keyBox, scaleBox;
     Knob mixKnob, outputKnob;
     PitchVisor visor;
@@ -1151,7 +1210,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
     juce::TooltipWindow tooltips { this, 600 };
     juce::Rectangle<int> strip, keyArea, board;
-    int skinIndex = -1, ticks = 0;
+    int skinIndex = -1, ticks = 0, guess = -1, guessTicks = 0;
 };
 
 //==============================================================================

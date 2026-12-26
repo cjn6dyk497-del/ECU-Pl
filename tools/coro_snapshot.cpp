@@ -420,6 +420,49 @@ void snapshots (const juce::File& out)
     }
     std::cout << "nota cantada " << p.getDetectedHz() << " Hz, saida " << p.getTargetHz() << " Hz" << std::endl;
 
+    // Find key: uma melodia em lá menor, cantada até o botão se dar por satisfeito.
+    if (auto* find = findButton (*editor, "Find key"))
+    {
+        find->triggerClick();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        static const int tune[] { 57, 60, 59, 57, 64, 62, 60, 59, 57, 55, 57, 65, 64, 60, 57, 57 };
+        juce::AudioBuffer<float> buffer (2, blockSize);
+        juce::MidiBuffer midi;
+        double phase = 0.0;
+        const int total = static_cast<int> (rate * 14.0) / blockSize;
+        for (int block = 0; block < total; ++block)
+        {
+            const double t = block * blockSize / rate;
+            const double hz = 440.0 * std::pow (2.0, (tune[static_cast<int> (t / 0.6) % 16] - 69) / 12.0);
+            for (int i = 0; i < blockSize; ++i)
+            {
+                phase += hz / rate;
+                float x = 0.0f;
+                for (int h = 1; h <= 8; ++h)
+                    x += 0.2f / static_cast<float> (h) * static_cast<float> (std::sin (juce::MathConstants<double>::twoPi * h * phase));
+                buffer.setSample (0, i, x);
+                buffer.setSample (1, i, x);
+            }
+            p.processBlock (buffer, midi);
+            if (block == total / 3)
+            {
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+                savePng (*editor, out.getChildFile ("coro-findkey.png"));
+            }
+        }
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+        const auto context = p.readSettings ({}).context;
+        check (context.key == 9 && context.scale == coro::minorScale, "Find key: la menor, deu " + juce::String (context.key) + " / " + juce::String (context.scale));
+        find->triggerClick();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        const auto second = p.readSettings ({}).context;
+        check (second.key != context.key || second.scale != context.scale, "Next guess troca o tom");
+        set (p, "key", 0);
+        set (p, "scale", 0);
+    }
+    else
+        check (false, "botao Find key existe");
+
     // Menor tamanho permitido, para conferir a leitura (não vai para docs/).
     coropresets::apply (p.state, presetIndex ("Gospel Choir"));
     p.getBypassParameter()->setValueNotifyingHost (1.0f);

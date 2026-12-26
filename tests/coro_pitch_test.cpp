@@ -1,6 +1,7 @@
 // Testes do bloco de altura do Coro: Tune, Pitch, Harmony e Doubler.
 // A voz é sintética (pulsos da glote + formantes), então a resposta certa é conhecida.
 
+#include "../plugins/Coro/KeyFinder.h"
 #include "../plugins/Coro/PitchBlock.h"
 
 #include <algorithm>
@@ -916,6 +917,72 @@ void testCost()
     const double idle = cost ({}, 48000.0), full = cost (all, 48000.0), high = cost (all, 96000.0), top = cost (all, 192000.0);
     check (idle < 0.5 && full < 1.0, "custo: " + num (100 * idle, 2) + " % do tempo real desligado, " + num (100 * full, 2) + " % com 14 vozes, " + num (100 * high, 2) + " % em 96 kHz, " + num (100 * top, 2) + " % em 192 kHz");
 }
+
+// Nota de passagem, portamento e vibrato aberto não puxam o Tune para a nota vizinha.
+void testNoteChoice()
+{
+    const double fs = 48000.0;
+    Setup s;
+    s.context.key = 1; // dó sustenido menor
+    s.context.scale = coro::minorScale;
+    s.tune.on = true;
+    s.tune.speed = 100;
+    s.tune.humanize = 0;
+    const auto changes = [&] (const Curve& note, double seconds, double& wrong)
+    {
+        const Signal x = voice (fs, seconds, [&] (double t) { return hz (note (t)); });
+        int count = 0, last = 0, bad = 0, total = 0;
+        run (s, x, x, fs, 32, {}, [&] (const coro::PitchBlock& e, double t)
+        {
+            if (t < 0.12 || t > seconds - 0.05 || e.targetHz() <= 0) return;
+            const int n = static_cast<int> (std::lround (69 + 12 * std::log2 (e.targetHz() / 440.0)));
+            count += last != 0 && n != last ? 1 : 0;
+            last = n;
+            const double heard = t - latencyOf (fs) / fs;
+            ++total;
+            bad += n != (heard < 0.5 * seconds ? 51 : 56) ? 1 : 0;
+        });
+        wrong = 100.0 * bad / total;
+        return count;
+    };
+    double wrong = 0;
+    // Ré sustenido com vibrato de 80 cents para cada lado (mi está a 1 st), depois sol sustenido, ligados por 90 ms.
+    const int moves = changes ([] (double t)
+    {
+        const double glide = std::clamp ((t - 0.555) / 0.090, 0.0, 1.0);
+        return 51.0 + 5.0 * glide + 0.8 * std::sin (2 * dsp::kPi * 5.5 * t) * (t < 0.5 || t > 0.7 ? 1.0 : 0.0);
+    }, 1.2, wrong);
+    check (moves <= 3 && wrong < 6, "Tune 100: vibrato aberto e ligadura trocam de nota " + std::to_string (moves) + " vez(es), " + num (wrong) + " % do tempo na nota errada");
+}
+
+void testKeyFinder()
+{
+    const auto best = [] (const std::vector<double>& notes, double seconds)
+    {
+        coro::KeyFinder k;
+        k.prepare (64.0 / 48000.0);
+        k.start();
+        for (const double n : notes)
+        {
+            for (int i = 0; i < static_cast<int> (seconds * 750); ++i)
+                k.push (hz (n + 0.15 * std::sin (0.05 * i)));
+            for (int i = 0; i < 60; ++i)
+                k.push (0.0);
+        }
+        return k.guesses();
+    };
+    int right = 0;
+    for (int k = 0; k < 12; ++k)
+    {
+        const auto a = best ({ 60.0 + k, 64.0 + k, 67.0 + k, 65.0 + k, 64.0 + k, 62.0 + k, 59.0 + k, 60.0 + k, 69.0 + k, 67.0 + k, 60.0 + k }, 0.6)[0];
+        const auto b = best ({ 57.0 + k, 60.0 + k, 64.0 + k, 62.0 + k, 60.0 + k, 59.0 + k, 55.0 + k, 57.0 + k, 65.0 + k, 64.0 + k, 57.0 + k }, 0.6)[0];
+        right += (a.key == k && a.scale == coro::majorScale ? 1 : 0) + (b.key == (9 + k) % 12 && b.scale == coro::minorScale ? 1 : 0);
+    }
+    check (right == 24, "Find key: " + std::to_string (right) + " de 24 tons certos");
+    // Poucas notas (dó#, ré#, mi, fá#, sol#): o palpite precisa conter todas.
+    const auto few = best ({ 56, 54, 52, 51, 49, 56, 54, 51, 52, 49 }, 0.6)[0];
+    check (few.key == 1 && few.scale == coro::minorScale, "Find key: melodia de cinco notas dá dó# menor");
+}
 } // namespace
 
 int main()
@@ -926,6 +993,8 @@ int main()
     testSmoothness();
     testFormants();
     testTune();
+    testNoteChoice();
+    testKeyFinder();
     testHarmony();
     testDoubler();
     testUnvoiced();

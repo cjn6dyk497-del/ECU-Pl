@@ -44,6 +44,10 @@ Escolha o tom da música em *Key* e *Scale*, depois um dos 57 presets (*Pop*, *T
 Hip-hop*, *R&B & Soul*, *Rock*, *Electronic*, *Funk & Latin*, *Worship & Ambient*,
 *Harmonies*, *Creative FX*, *Characters* e *Basics*). Trocar de preset não muda o tom.
 
+Não sabe o tom? Clique em **Find key** e cante (ou toque a faixa): depois de uns 15 a 20
+segundos de voz o Coro preenche *Key* e *Scale* sozinho. Se não soar bem, *Next guess*
+tenta os próximos palpites, porque uma melodia de poucas notas cabe em mais de um tom.
+
 | Workshop | Studio | Tweed |
 |---|---|---|
 | ![Workshop](docs/coro-workshop.png) | ![Studio](docs/coro-studio.png) | ![Tweed](docs/coro-tweed.png) |

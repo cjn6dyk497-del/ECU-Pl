@@ -10,6 +10,7 @@
 // - Processa em fatias alinhadas a uma grade fixa, então o resultado não depende
 //   do tamanho do bloco do DAW.
 
+#include "KeyFinder.h"
 #include "PitchBlock.h"
 #include "VoiceFx.h"
 
@@ -31,6 +32,7 @@ public:
         smoothStep = 1.0 / (0.020 * fs);
 
         pitchBlock.prepare (fs, slice);
+        keyFinder.prepare (grid / fs);
         vocoder.engine.prepare (fs, slice);
         grit.engine.prepare (fs, slice);
         radio.engine.prepare (fs, slice);
@@ -63,6 +65,7 @@ public:
     int latencySamples() const { return pitchBlock.latencySamples(); }
     double detectedHz() const { return pitchBlock.detectedHz(); }
     double targetHz() const { return pitchBlock.targetHz(); }
+    KeyFinder& getKeyFinder() { return keyFinder; }
 
     // Uma vez por bloco do DAW; context.ppq é a posição da próxima amostra de entrada.
     void setSettings (const Settings& s)
@@ -113,7 +116,10 @@ private:
 
         // A altura é lida só nos pontos da grade, sempre depois do mesmo número de amostras.
         if (gridPos == 0)
+        {
             heldHz = pitchBlock.detectedHz();
+            keyFinder.push (heldHz);
+        }
         settings.context.detectedHz = heldHz;
 
         pitchBlock.process (left, right, n);
@@ -203,6 +209,7 @@ private:
 
     Settings settings;
     PitchBlock pitchBlock;
+    KeyFinder keyFinder;
     Slot<Vocoder> vocoder;
     Slot<Grit> grit;
     Slot<Radio> radio;
