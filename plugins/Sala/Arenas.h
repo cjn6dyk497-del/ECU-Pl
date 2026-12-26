@@ -10,7 +10,7 @@ inline const std::vector<Arena>& allArenas()
     static const std::vector<Arena> list {
         { "cathedral", "Cathedral", "Every note hangs in the air", "Stone Cathedral", 0xffe0b050, "piano" },
         { "chapel", "Village Chapel", "Warm wood, holy light", "Village Chapel", 0xffffb870, "guitar" },
-        { "concerthall", "Concert Hall", "Every seat is taken", "Concert Hall", 0xffe8a040, "piano" },
+        { "concerthall", "Concert Hall", "The best seat is yours", "Concert Hall", 0xffe8a040, "piano" },
         { "studio", "Tracking Room", "The red light is on", "Tracking Room", 0xffff6048, "voice" },
         { "club", "Night Club", "Low ceiling, loud crowd", "Clean Guitar Club", 0xffff3fa0, "voice" },
         { "livingroom", "Living Room", "Close, soft and honest", "Living Room", 0xffffc070, "cello" },

@@ -72,7 +72,7 @@ tenta os próximos palpites, porque uma melodia de poucas notas cabe em mais de 
 
 ## Sala: reverb e delay numa sala que você vê
 
-Quatorze lugares, da catedral à cabine de voz. Escolha as medidas, os materiais e a
+Catorze lugares, da catedral à cabine de voz. Escolha as medidas, os materiais e a
 posição da fonte e do ouvinte (a cabeça de microfones). O
 desenho e o som usam a mesma conta: a cada ataque do áudio, a onda sai da fonte, bate
 nas paredes e perde força conforme o material, em câmera lenta.
@@ -80,6 +80,8 @@ nas paredes e perde força conforme o material, em câmera lenta.
 | Workshop | Studio | Tweed |
 |---|---|---|
 | ![Workshop](docs/sala-workshop.png) | ![Studio](docs/sala-studio.png) | ![Tweed](docs/sala-tweed.png) |
+
+![Os catorze lugares](docs/sala-places.jpg)
 
 - **Arraste** a fonte, a cabeça ou as alças W, L e H; clique numa parede, no piso ou no
   teto para trocar o material. *Plan* mostra a planta e *Ping* solta uma onda sem
