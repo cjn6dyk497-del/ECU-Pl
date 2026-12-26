@@ -91,7 +91,12 @@ nas paredes e perde força conforme o material, em câmera lenta.
 - **Time response**: som direto, primeiras reflexões, cauda e repetições do delay.
   **RT60 by band**: quanto o reverb dura em cada faixa, do grave ao agudo.
 - **Decay** estica ou encurta o tempo natural da sala; **Size** aumenta tudo junto.
-- São 39 presets, de cabine a catedral, mais espaços incomuns, delays e efeitos.
+- **Open air** (no menu do teto ou na aba *Reverb*) tira as paredes e o teto: o som vai
+  embora e volta depois como eco das encostas, sem cauda de sala. As medidas dizem a que
+  distância elas estão; *Decay*, quantos ecos voltam. O lago congelado já entra assim.
+- A imagem acompanha as medidas só até onde os móveis não deformam; o som segue o valor
+  exato.
+- São 42 presets, de cabine a catedral, mais espaços incomuns, ar livre, delays e efeitos.
 
 ## Os efeitos de guitarra e suas variações
 

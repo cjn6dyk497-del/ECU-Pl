@@ -219,7 +219,7 @@ public:
     juce::Rectangle<float> body() const { return shown ? box : juce::Rectangle<float>(); }
 
     // at: ponto que soa (ou ouve); facing: para onde a frente olha. widest: largura máxima na tela.
-    void place (const ArenaCamera& camera, Vec3 at, Vec3 facing, bool fromBehind, double leastPerMetre, float widest)
+    void place (const ArenaCamera& camera, Vec3 at, Vec3 facing, bool fromBehind, float widest)
     {
         const Vec3 base { at.x, at.y, 0.0 };
         shown = sheet != nullptr && camera.depth (base) > 0.6;
@@ -242,8 +242,7 @@ public:
             stale = true;
         }
         const double real = camera.pixelsPerMetre (base);
-        const double tall = sheet->body[static_cast<std::size_t> (frame)].getHeight() / i.perMetre;
-        perMetre = static_cast<float> (juce::jmax (leastPerMetre, real, 80.0 / juce::jmax (0.2, tall))); // nada some no fundo da sala
+        perMetre = static_cast<float> (juce::jmax (real, juce::jmin (real * mostEnlarged, clearPerMetre))); // proporcional aos móveis; só lá no fundo cresce um pouco
         perMetre = juce::jmin (perMetre, widest * i.perMetre / juce::jmax (1.0f, sheet->body[static_cast<std::size_t> (frame)].getWidth()));
         const float k = perMetre / i.perMetre;
         const auto foot = camera.project (base);
@@ -328,6 +327,7 @@ private:
     }
 
     static constexpr double turnTime = 0.14;
+    static constexpr double mostEnlarged = 1.2, clearPerMetre = 74.0; // px por metro em que já se vê bem
     std::shared_ptr<const Sheet> sheet;
     juce::Image lit, sized, previous, reflection;
     Lighting used;

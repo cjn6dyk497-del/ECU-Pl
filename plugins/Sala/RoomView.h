@@ -30,8 +30,9 @@ public:
     // as medidas: a cena atual segue na tela até o fundo novo ficar pronto.
     void show (const RoomScene& s, const Arena& a, int index, int count, int direction)
     {
-        const bool newArena = wantedArena != &a, moved = needsBackground (s.p, wanted.p, ! movingListener() && ! photo::has (a));
-        wanted = s;
+        const auto drawn = photo::staged (a, s.p, getWidth(), getHeight(), hidden);
+        const bool newArena = wantedArena != &a, moved = needsBackground (drawn, wanted.p, ! movingListener() && ! photo::has (a));
+        wanted.update (drawn, s.p);
         wantedArena = &a;
         wantedIndex = index;
         arenaCount = count;
@@ -68,6 +69,7 @@ public:
         hidden = e ? drawerWidth : 0;
         if (wantedArena != nullptr)
         {
+            restage();
             blend = true;
             order (false);
         }
@@ -187,7 +189,10 @@ public:
     void resized() override
     {
         if (wantedArena != nullptr)
+        {
+            restage();
             order (background.isValid());
+        }
         dirty = true;
     }
 
@@ -244,7 +249,7 @@ public:
         pressed = target;
         mouse = e.position;
         setHover (target);
-        dragStart = scene.p;
+        dragStart = scene;
         yawAtDown = lookYaw;
         pitchAtDown = lookPitch;
         if (dragging == Target::source || dragging == Target::listener)
@@ -254,7 +259,6 @@ public:
             const double fromFloor = (camera.project ({ at.x, at.y, 0.0 }) + offset() - e.position).y / camera.pixelsPerMetre (at);
             grabHeight = juce::jlimit (0.0, juce::jmax (0.0, camera.eye.z - 0.6), fromFloor);
             grabOffset = camera.project ({ at.x, at.y, grabHeight }) + offset() - e.position;
-            grabbedTag = dragging == Target::listener && listenerIsYou();
             const int first = dragging == Target::source ? GeometryParams::sourceX : GeometryParams::listenerX;
             geometry.begin (first);
             geometry.begin (first + 1);
@@ -277,20 +281,20 @@ public:
         mouse = e.position;
         if (dragging == Target::source || dragging == Target::listener)
         {
-            auto w = camera.unproject (e.position + grabOffset - offset(), grabHeight);
-            double nearest = camera.eye.y - 1.1; // nada passa por cima da câmera
-            if (grabbedTag) // sem figura na tela: anda em metros a partir de onde estava
+            Vec3 w = camera.unproject (e.position + grabOffset - offset(), grabHeight);
+            if (photo::has (*arena))
             {
-                w.x = dragStart.listenerX * dragStart.width + delta.x * 1.6 / camera.focal;
-                w.y = dragStart.listenerY * dragStart.length + delta.y * 3.0 / camera.focal;
-                nearest = scene.p.length;
+                const auto f = photo::Stage (*arena, scene.p, getWidth(), getHeight(), hidden).fractions (w.x, w.y);
+                w = { f.x * scene.actual.width, f.y * scene.actual.length, 0.0 };
             }
-            geometry.place (dragging == Target::source, scene.p, w.x, juce::jmin (nearest, w.y));
+            else
+                w.y = juce::jmin (camera.eye.y - 1.1, w.y); // nada passa por cima da câmera
+            geometry.place (dragging == Target::source, scene.actual, w.x, w.y);
         }
         else if (const int dim = dimensionOf (dragging); dim >= 0)
         {
-            const double start = GeometryParams::dimension (dragStart, dim);
-            geometry.set (dim, juce::jlimit (2.0, GeometryParams::top (dim), start + delta.x * dragAxis.x + delta.y * dragAxis.y));
+            const double start = GeometryParams::dimension (dragStart.actual, dim), drawn = GeometryParams::dimension (dragStart.p, dim);
+            geometry.set (dim, juce::jlimit (2.0, GeometryParams::top (dim), start + start / drawn * (delta.x * dragAxis.x + delta.y * dragAxis.y)));
         }
         else if (e.mouseWasDraggedSinceMouseDown())
         {
@@ -391,6 +395,9 @@ private:
         return juce::jmax (0.5, juce::jmin (physical, cap));
     }
 
+    // O que se vê mudou de largura: quem estava na beirada acompanha.
+    void restage() { wanted.update (photo::staged (*wantedArena, wanted.actual, getWidth(), getHeight(), hidden), wanted.actual); }
+
     void order (bool moving) // moving: ainda está mudando, serve um rascunho
     {
         sinceChange = 0.0;
@@ -405,6 +412,7 @@ private:
         job = std::make_shared<BackgroundJob>();
         job->arena = wantedArena;
         job->p = wanted.p;
+        job->actual = wanted.actual;
         job->screen = getLocalBounds().toFloat();
         photo::aim (job->camera, *wantedArena, wanted.p, job->screen, lookYaw, lookPitch, hidden);
         job->overscan = overscan;
@@ -442,7 +450,7 @@ private:
             draft = ready->quality < 1.0;
             if (! draft)
                 lastBackCost = ready->cost;
-            scene.update (ready->p);
+            scene.update (ready->p, ready->actual);
             if (! needsBackground (wanted.p, ready->p, ! movingListener() && ! photo::has (*wantedArena)))
                 scene = wanted;
             dirty = true;
@@ -618,7 +626,7 @@ private:
         for (const auto& pulse : motion.pulses)
             for (const auto& r : scene.reflections)
             {
-                if (r.order != 1)
+                if (r.order != 1 || r.echo)
                     continue;
                 const auto image = RoomScene::positionOf (r), src = scene.source();
                 const auto normal = image - src;
@@ -687,7 +695,7 @@ private:
             for (const auto& r : scene.reflections)
             {
                 // Poucas linhas, para o lugar aparecer: a segunda batida é só luz, sem traço.
-                if (r.order > (soft ? 2 : 1))
+                if (r.order > (soft && ! r.echo ? 2 : 1)) // o eco de longe não nasce nestas paredes
                     continue;
                 const float a = fade * static_cast<float> (std::pow (scene.strength (r), 0.7)) * (r.order == 0 ? 1.0f : (r.order == 1 ? 0.42f : 0.14f));
                 if (a < 0.05f)
@@ -706,6 +714,8 @@ private:
                     {
                         const auto d = RoomScene::positionOf (r) - f.origin;
                         const double height = d.dot (f.inward);
+                        if (scene.p.openAir && f.target != Target::floor)
+                            continue; // ar livre: só o chão
                         if (height < -1.0e-6 || height >= radius)
                             continue; // a imagem do outro lado deixa o mesmo rastro nesta superfície
                         addArc (path, f, d.dot (f.u), d.dot (f.v), std::sqrt (radius * radius - height * height));
@@ -788,14 +798,14 @@ private:
             }
     }
 
-    // Tamanho real, com um mínimo para o fundo de lugares enormes e um máximo para não tapar a sala.
+    // Tamanho real, com um máximo para não tapar a sala.
     void placeObjects()
     {
         const auto src = scene.source(), ear = scene.listener();
         const Vec3 toEar = ear - src;
         const auto room = static_cast<float> (getWidth() - covered);
-        sourceProp.place (camera, src, toEar.length() < 0.05 ? Vec3 { 0, 1, 0 } : toEar, false, 74.0, room * 0.5f);
-        listenerProp.place (camera, ear, { 0, -1, 0 }, true, 74.0, room * 0.35f);
+        sourceProp.place (camera, src, toEar.length() < 0.05 ? Vec3 { 0, 1, 0 } : toEar, false, room * 0.5f);
+        listenerProp.place (camera, ear, { 0, -1, 0 }, true, room * 0.35f);
     }
 
     // Quanto o piso devolve do que está em pé sobre ele.
@@ -819,10 +829,9 @@ private:
 
     void paintSource (juce::Graphics& g) { paintObject (g, sourceProp, scene.source(), 1.0f, hover == Target::source || dragging == Target::source); }
 
-    // Perto da câmera a cabeça some aos poucos.
     void paintListener (juce::Graphics& g)
     {
-        paintObject (g, listenerProp, scene.listener(), photo::listenerVisibility (camera, scene.listener()), hover == Target::listener || dragging == Target::listener);
+        paintObject (g, listenerProp, scene.listener(), 1.0f, hover == Target::listener || dragging == Target::listener);
     }
 
     //==============================================================================
@@ -860,7 +869,7 @@ private:
         handles[GeometryParams::length] = { { W, 0, 0 }, { W, deep, 0 }, {}, { 0, 1, 0 }, {}, kept[1] };
         handles[GeometryParams::height] = { { 0, slice, 0 }, { 0, slice, H }, {}, { 0, 0, 1 }, {}, kept[2] };
 
-        std::vector<juce::Rectangle<float>> busy { sourceProp.body(), listenerIsYou() ? youTag() : listenerProp.body() };
+        std::vector<juce::Rectangle<float>> busy { sourceProp.body(), listenerProp.body() };
         const auto free = getLocalBounds().withTrimmedRight (covered).toFloat().withTrimmedTop (228.0f).withTrimmedBottom (184.0f).reduced (82.0f, 0.0f);
         for (std::size_t i = 0; i < handles.size(); ++i)
         {
@@ -881,7 +890,7 @@ private:
                 for (std::size_t b = 0; b < busy.size(); ++b) // sobre outro botão é pior que sobre um objeto
                 {
                     const auto both = busy[b].getIntersection (r.expanded (6.0f));
-                    cost += both.getWidth() * both.getHeight() * (b > 1 || (b == 1 && listenerIsYou()) ? 5.0f : 1.0f);
+                    cost += both.getWidth() * both.getHeight() * (b > 1 ? 5.0f : 1.0f);
                 }
                 if (cost < best)
                 {
@@ -999,19 +1008,8 @@ private:
             }
             g.setColour (juce::Colours::white);
             g.setFont (skin::smallCaps (12.5f, 0.03f));
-            const double size = GeometryParams::dimension (scene.p, static_cast<int> (i));
+            const double size = GeometryParams::dimension (scene.actual, static_cast<int> (i));
             g.drawText (names[i] + juce::String (size, size < 9.995 ? 2 : 1) + " m", r, juce::Justification::centred);
-        }
-
-        if (listenerIsYou())
-        {
-            const auto r = youTag();
-            const bool hot = hover == Target::listener || dragging == Target::listener;
-            g.setColour (hot ? accent().interpolatedWith (juce::Colours::black, 0.45f) : juce::Colour (0xe0101014));
-            g.fillRoundedRectangle (r, 17.0f);
-            g.setColour (juce::Colours::white);
-            g.setFont (skin::smallCaps (12.0f, 0.06f));
-            g.drawText ("YOU ARE HERE", r.withTrimmedLeft (38.0f), juce::Justification::centredLeft);
         }
 
         // Caixa e ouvinte: um botão de mover sobre cada um.
@@ -1034,24 +1032,8 @@ private:
         }
     }
 
-    // Sala pequena: o ouvinte está no lugar da câmera. No lugar da figura, uma etiqueta que se arrasta.
-    bool listenerIsYou() const { return photo::listenerVisibility (camera, scene.listener()) < 0.4f; }
-
-    juce::Rectangle<float> youTag() const
-    {
-        const auto area = (getLocalBounds().withTrimmedRight (covered).withTrimmedBottom (184).toFloat() - offset()).reduced (12.0f, 0.0f);
-        const auto c = camera.toCamera (scene.listener());
-        const float across = static_cast<float> (juce::jlimit (-1.0, 1.0, c.x / juce::jmax (0.8, std::abs (c.z))));
-        return juce::Rectangle<float> (156.0f, 34.0f).withCentre ({ area.getCentreX() + across * area.getWidth() * 0.35f, area.getBottom() - 19.0f }).constrainedWithin (area);
-    }
-
     juce::Point<float> badge (Target t) const
     {
-        if (t == Target::listener && listenerIsYou())
-        {
-            const auto r = youTag();
-            return { r.getX() + 18.0f, r.getCentreY() };
-        }
         const auto body = (t == Target::source ? sourceProp : listenerProp).body();
         if (body.isEmpty())
             return { 0.0f, -1000.0f };
@@ -1064,7 +1046,7 @@ private:
     {
         if (hover == Target::none || selected != Target::none || bypassed)
             return;
-        const auto text = isSurface (hover) ? (hover == Target::walls ? "Click to change wall material" : (hover == Target::floor ? "Click to change floor material" : (hasOpenSky (*arena) ? openSkyHint : "Click to change ceiling material")))
+        const auto text = isSurface (hover) ? (hover == Target::walls ? "Click to change wall material" : (hover == Target::floor ? "Click to change floor material" : (skyHint (*arena, scene.actual) != nullptr ? skyHint (*arena, scene.actual) : "Click to change ceiling material")))
                         : (dimensionOf (hover) >= 0 ? "Drag to resize" : (hover == Target::source ? "Drag to move, click to change" : "Drag to move"));
         const auto font = juce::Font (juce::FontOptions (skin::sans(), 14.0f, juce::Font::bold));
         const float w = juce::GlyphArrangement::getStringWidth (font, text) + 26.0f;
@@ -1089,11 +1071,10 @@ private:
     {
         const float left = 88.0f;
         const float free = static_cast<float> (getWidth() - covered - cornerWidth) - left - 40.0f;
-        const bool behind = camera.depth (scene.source()) < 0.8;
-        const double rt = scene.midRt60();
+        const double rt = scene.midRt60(), echoAfter = scene.actual.openAir ? realEcho() : 0.0;
         const auto dot = juce::String::fromUTF8 ("   \xc2\xb7   ");
-        const auto facts = (scene.p.freeze ? juce::String ("FROZEN") : "RT60 " + juce::String (rt, rt < 9.995 ? 2 : 1) + " s") + dot
-                         + "SLOW MOTION 1/" + juce::String (SoundMotion::slowMotion (scene)) + (behind ? dot + "SOURCE BEHIND YOU: OPEN PLAN" : juce::String());
+        const auto facts = (scene.p.freeze ? juce::String ("FROZEN") : (scene.actual.openAir ? "ECHO AFTER " + juce::String (echoAfter, 2) : "RT60 " + juce::String (rt, rt < 9.995 ? 2 : 1)) + " s") + dot
+                         + "SLOW MOTION 1/" + juce::String (SoundMotion::slowMotion (scene));
         const auto key = facts + arena->key + juce::String (skinIndex) + juce::String (covered + cornerWidth) + (bypassed ? "b" : "") + juce::String (scale);
         if (key != titleKey)
         {
@@ -1129,6 +1110,13 @@ private:
             g.setFont (skin::smallCaps (22.0f, 0.4f));
             g.drawText ("BYPASSED", getLocalBounds().withTrimmedRight (covered).toFloat().withSizeKeepingCentre (400.0f, 40.0f), juce::Justification::centred);
         }
+    }
+
+    double realEcho() const
+    {
+        RoomScene real;
+        real.update (scene.actual);
+        return real.mainEcho();
     }
 
     void drawTitle (juce::Graphics& g, float left, float free, const juce::String& facts) const
@@ -1176,7 +1164,7 @@ private:
             return Target::none;
         const auto local = m - offset();
         const auto s = scene.source(), l = scene.listener();
-        const bool overSource = sourceProp.body().contains (local), overListener = (listenerIsYou() ? youTag() : listenerProp.body()).contains (local);
+        const bool overSource = sourceProp.body().contains (local), overListener = listenerProp.body().contains (local);
         for (auto t : { Target::source, Target::listener })
             if (badge (t).getDistanceFrom (local) < 18.0f)
                 return t;
@@ -1243,11 +1231,10 @@ private:
     juce::String sourceKey;
     bool sourceReady = false, listenerReady = false;
     juce::Point<float> mouse;
-    bool grabbedTag = false;
     juce::Point<float> grabOffset;
     juce::Point<double> dragAxis;
     double grabHeight = 0.0, yawAtDown = 0.0, pitchAtDown = 0.0;
-    Params dragStart;
+    RoomScene dragStart;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RoomView)
 };

@@ -19,7 +19,7 @@ inline const std::vector<Arena>& allArenas()
         { "tunnel", "Road Tunnel", "Echoes under the mountain", "Road Tunnel", 0xffffa030, "drums" },
         { "cave", "Dub Cave", "Deep, wet and endless", "Dub Cave", 0xff40e0b0, "drums" },
         { "pool", "Empty Pool", "No water, all splash", "Empty Swimming Pool", 0xff50c8ff, "drums" },
-        { "ice", "Frozen Lake", "Sound that never melts", "Frozen Lake", 0xffa8e8ff, "piano" },
+        { "ice", "Frozen Lake", "Call out, and the hills answer", "Frozen Lake", 0xffa8e8ff, "piano" },
         { "warehouse", "Warehouse", "Concrete and thunder", "Warehouse Kit", 0xffff8040, "amp" },
         { "greenhouse", "Greenhouse", "Glass, leaves and light", "Greenhouse", 0xffa0e060, "cello" },
     };

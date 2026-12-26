@@ -16,7 +16,7 @@ namespace sala
 struct BackgroundJob
 {
     const Arena* arena = nullptr;
-    Params p;
+    Params p, actual; // desenhada e real
     ArenaCamera camera;
     juce::Rectangle<float> screen;
     float overscan = 0.0f;

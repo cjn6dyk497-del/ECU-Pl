@@ -17,6 +17,7 @@ struct ParamSpec
     const char* suffix;
     bool logarithmic = false; // frequências
     const char* choices = nullptr;
+    int version = 1; // versão do plugin em que o parâmetro surgiu; o AU ordena por ela
 
     bool isChoice() const { return choices != nullptr; }
 
@@ -43,7 +44,7 @@ inline void addParams (juce::AudioProcessorValueTreeState::ParameterLayout& layo
 {
     for (const auto& s : specs)
     {
-        const juce::ParameterID id { idPrefix + s.id, 1 };
+        const juce::ParameterID id { idPrefix + s.id, s.version };
         const auto name = namePrefix + utf8 (s.name);
 
         if (s.isChoice())

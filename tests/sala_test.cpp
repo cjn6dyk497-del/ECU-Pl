@@ -282,7 +282,7 @@ void testEarly()
     for (double fs : rates)
     {
         auto p = wetOnly();
-        p.late = -36; p.preDelay = 12;
+        p.late = -36; p.preDelay = 12; p.diffusion = 0; // sem espalhar: cada reflexão num ponto só
         const auto out = run (p, impulse (fs, 0.15), fs);
         const auto list = sala::computeReflections (p);
         // Forma de uma reflexão sozinha depois do corte de agudos em 20 kHz; a posição sai da correlação.
@@ -350,6 +350,54 @@ void testEarly()
         return sum;
     };
     check (lowBand (soft, true) / lowBand (soft, false) < 0.4 * lowBand (centre.l, true) / lowBand (centre.l, false), "carpete escurece as reflexões");
+}
+
+// Ao ar livre: o som vai embora e, bem depois, volta das encostas.
+void testOpenAir()
+{
+    std::puts ("\nAr livre");
+    const double fs = 48000;
+    auto p = wetOnly();
+    p.width = 38; p.length = 58; p.height = 20;
+    p.walls = p.ceiling = sala::glass; p.floor = sala::tile;
+    const auto closed = run (p, impulse (fs, 4.0), fs);
+    p.openAir = true;
+    const auto open = run (p, impulse (fs, 4.0), fs);
+
+    const auto list = sala::computeReflections (p);
+    check (static_cast<int> (list.size()) == sala::openAirCount && list[0].order == 0, "direto, chão, margens e " + std::to_string (sala::openAirCount - 6) + " ecos");
+    const sala::Reflection* front = nullptr;
+    for (const auto& r : list)
+        if (r.echo && r.order == 2 && std::fabs (r.azimuth) < 0.3 && (front == nullptr || r.gain > front->gain))
+            front = &r;
+    const double gap = front == nullptr ? 0 : front->delay - list[0].delay;
+    check (gap > 0.35 && gap < 1.5, "a encosta da frente responde depois de " + num (gap) + " s");
+
+    // Nível em trechos de 40 ms, em dB sobre o começo.
+    const auto level = [&] (const Stereo& x, double t) { return 10 * std::log10 ((energy (x.l, at (fs, t), at (fs, t + 0.04)) + energy (x.r, at (fs, t), at (fs, t + 0.04))) / (energy (x.l, 0, at (fs, 0.04)) + energy (x.r, 0, at (fs, 0.04)))); };
+    double before = 0;
+    for (double t = gap - 0.13; t < gap - 0.05; t += 0.02)
+        before = std::min (before, level (open, t));
+    check (level (open, gap) > before + 8, "eco destacado: " + num (level (open, gap), 1) + " dB, contra " + num (before, 1) + " dB pouco antes");
+    check (level (open, 0.15) < level (closed, 0.15) - 12, "entre o som e o eco, silêncio: " + num (level (open, 0.15), 1) + " dB (sala fechada: " + num (level (closed, 0.15), 1) + ")");
+
+    p.decay = 300;
+    const auto many = run (p, impulse (fs, 4.0), fs);
+    // Quanto sobra depois de 1,5 s, em relação ao que chegou até ali.
+    const auto rest = [&] (const Stereo& x) { return 10 * std::log10 (energy (x.l, at (fs, 1.5), at (fs, 4.0)) / energy (x.l, at (fs, 0.3), at (fs, 1.5))); };
+    check (rest (many) > rest (open) + 4, "decay alto traz mais ecos (" + num (rest (many), 1) + " dB depois de 1,5 s, contra " + num (rest (open), 1) + ")");
+    p.decay = 100;
+    p.late = -36;
+    const auto field = run (p, impulse (fs, 4.0), fs);
+    check (energy (field.l, at (fs, 0.1), at (fs, 4.0)) < 1.0e-9, "late no mínimo: campo aberto, sem eco nenhum");
+
+    // Trocar tocando não estala.
+    auto q = wetOnly();
+    q.motion = 20;
+    const auto in = sine (fs, 2.0, 220, 0.4);
+    const auto still = run (q, in, fs, 128);
+    const auto out = run (q, in, fs, 128, [] (double t, sala::Params& x) { x.openAir = std::fmod (t, 0.6) > 0.3; });
+    check (roughness (out.l, at (fs, 0.5), at (fs, 2.0)) < roughness (still.l, at (fs, 0.5), at (fs, 2.0)) + 0.006, "abrir e fechar tocando: sem estalo");
 }
 
 void testDecay()
@@ -712,6 +760,7 @@ int main()
 {
     testModel();
     testEarly();
+    testOpenAir();
     testDecay();
     testCharacter();
     testFreeze();

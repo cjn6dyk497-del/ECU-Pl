@@ -45,11 +45,12 @@ struct SalaDef
             { "stereo", "Stereo Width", "Stereo", 0.0f, 150.0f, 1.0f, 100.0f, 0, " %" },
             { "mix", "Mix", "Mix", 0.0f, 100.0f, 1.0f, 30.0f, 0, " %" },
             { "output", "Output", "Output", -24.0f, 12.0f, 0.1f, 0.0f, 1, " dB" },
+            { "openair", "Open Air", "Open air", 0, 1, 1, 0, 0, "", false, "Off|On", 2 },
         };
         return list;
     }
 
-    static constexpr std::size_t numParams = 31;
+    static constexpr std::size_t numParams = 32;
 
     template <typename Values>
     static sala::Params toParams (const Values& v, double bpm)
@@ -91,6 +92,7 @@ struct SalaDef
         p.stereo = next();
         p.mix = next();
         p.output = next();
+        p.openAir = flag();
         p.bpm = bpm;
         return p;
     }

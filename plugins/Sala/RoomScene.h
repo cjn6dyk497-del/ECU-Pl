@@ -14,15 +14,21 @@ namespace sala
 // O que os desenhos precisam; recalculado só quando um parâmetro muda.
 struct RoomScene
 {
-    Params p;
+    Params p;      // as medidas desenhadas; na planta e nos gráficos, as próprias
+    Params actual; // as que soam
     std::vector<Reflection> reflections;
     std::array<double, numBands> rt60 {};
 
     void update (const Params& params)
     {
-        p = params;
+        update (params, params);
+    }
+    void update (const Params& drawn, const Params& real)
+    {
+        p = drawn;
+        actual = real;
         reflections = computeReflections (p, 3);
-        rt60 = computeRt60 (p);
+        rt60 = computeRt60 (actual);
     }
 
     double midRt60() const { return 0.5 * (rt60[2] + rt60[3]); }
@@ -30,6 +36,15 @@ struct RoomScene
     double diagonal() const { return Vec3 { p.width, p.length, p.height }.length(); }
     // Atraso da reflexão em relação ao som direto, em segundos.
     double gapOf (const Reflection& r) const { return reflections.empty() ? 0.0 : juce::jmax (0.0, r.delay - reflections.front().delay); }
+    // Ar livre: quando volta o eco mais forte, em segundos.
+    double mainEcho() const
+    {
+        const Reflection* best = nullptr;
+        for (const auto& r : reflections)
+            if (r.echo && r.order == 2 && (best == nullptr || r.gain > best->gain))
+                best = &r;
+        return best == nullptr ? 0.0 : gapOf (*best);
+    }
     double firstReflection() const { return reflections.size() < 2 ? 0.0 : gapOf (reflections[1]); }
 
     Vec3 source() const

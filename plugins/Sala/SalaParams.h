@@ -34,6 +34,7 @@ struct Params
     float stereo = 100;      // %, 0..150
     float mix = 30;          // %
     float output = 0;        // dB, -24..12
+    bool openAir = false;    // ao ar livre: sem paredes nem teto; o que volta é eco de longe
     double bpm = 120;
 };
 } // namespace sala

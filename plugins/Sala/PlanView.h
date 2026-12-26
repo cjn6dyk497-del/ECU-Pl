@@ -57,7 +57,7 @@ public:
             const double R = SoundMotion::radiusOf (scene, pulse);
             for (const auto& q : scene.reflections)
             {
-                if (q.order > 2 || q.z < 0.0 || q.z >= R)
+                if (q.order > (q.echo ? 1 : 2) || q.z < 0.0 || q.z >= R)
                     continue;
                 const float a = SoundMotion::fadeOf (scene, pulse) * static_cast<float> (scene.strength (q));
                 if (a < 0.04f)

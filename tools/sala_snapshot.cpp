@@ -281,7 +281,7 @@ void checkPresets()
         check (names.insert (p.name).second, juce::String ("nome repetido: ") + p.name);
         categories.insert (p.category);
     }
-    check (categories.size() == 10, "dez categorias");
+    check (categories.size() == 11, "onze categorias");
 
     SalaProcessor processor;
     const auto error = presets::validate (processor.state, list);
@@ -606,6 +606,46 @@ void checkCamera()
         }
     }
 
+    // O desenho: igual às medidas no lugar original, sem deformar nas extremas e
+    // sempre dentro do que se vê. E o caminho de volta do arraste acerta o ponto.
+    for (const auto& arena : sala::allArenas())
+    {
+        const juce::String name (arena.key);
+        const auto& from = sala::photo::original (arena);
+        const auto same = sala::photo::stagedSize (arena, from);
+        check (std::abs (same.width - from.width) < 0.01f && std::abs (same.length - from.length) < 0.01f && std::abs (same.height - from.height) < 0.01f, name + ": medidas da foto sem mudanca");
+        for (const auto& size : rooms)
+        {
+            auto p = from;
+            p.width = size[0];
+            p.length = size[1];
+            p.height = size[2];
+            const auto drawn = sala::photo::stagedSize (arena, p);
+            const auto fit = sala::photo::fitOf (arena, drawn);
+            const double skew = std::abs (std::log2 (fit.upwards / fit.sideways));
+            check (skew < 0.33, name + ": moveis sem deformar (" + juce::String (std::exp2 (skew), 2) + " : 1)");
+            for (double hidden : { 0.0, 376.0 })
+            {
+                const sala::photo::Stage stage (arena, drawn, 1280.0, 880.0, hidden);
+                sala::ArenaCamera camera;
+                sala::photo::aim (camera, arena, drawn, { 0.0f, 0.0f, 1280.0f, 880.0f }, 0.0, 0.0, hidden);
+                for (float x : { 0.0f, 0.2f, 0.5f, 0.9f })
+                    for (float y : { 0.0f, 0.3f, 0.7f, 1.0f })
+                    {
+                        auto q = drawn;
+                        q.sourceX = x;
+                        q.sourceY = y;
+                        const auto put = stage.place (q);
+                        const auto back = stage.fractions (put.sourceX * drawn.width, put.sourceY * drawn.length);
+                        check (std::abs (back.x - x) < 0.01 && std::abs (back.y - y) < 0.01, name + ": o ponto desenhado volta ao real");
+                        check (put.sourceY * drawn.length < stage.eye.y - 0.6, name + ": a frente da camera");
+                        const auto at = camera.project ({ put.sourceX * drawn.width, put.sourceY * drawn.length, 1.2 });
+                        check (at.x > 40.0f && at.x < 1240.0f - hidden, name + ": dentro da tela, x " + juce::String (at.x, 0) + (hidden > 0 ? " com a gaveta" : ""));
+                    }
+            }
+        }
+    }
+
     // Todos os objetos abrem e têm corpo em todos os ângulos.
     std::vector<const char*> keys { "head" };
     for (const auto& source : sala::sprite::sources)
@@ -618,6 +658,25 @@ void checkCamera()
             continue;
         for (const auto& body : sheet->body)
             check (body.getHeight() > 150.0f && body.getWidth() > 20.0f, juce::String (key) + ": objeto visivel");
+        // Do mesmo tamanho dos móveis em volta, perto ou lá no fundo.
+        for (const auto& arena : sala::allArenas())
+        {
+            const auto& p = sala::photo::original (arena);
+            sala::ArenaCamera camera;
+            sala::photo::aim (camera, arena, p, { 0.0f, 0.0f, 1280.0f, 880.0f });
+            for (double y : { 0.1, 0.5 })
+            {
+                const sala::Vec3 at { 0.5 * p.width, y * p.length, 1.0 };
+                sala::sprite::Prop prop;
+                prop.setSheet (sheet);
+                prop.place (camera, at, { 0, 1, 0 }, false, 640.0f);
+                float widest = 0.0f;
+                for (const auto& body : sheet->body)
+                    widest = juce::jmax (widest, body.getWidth() / sheet->info->perMetre);
+                const double metres = prop.body().getWidth() / camera.pixelsPerMetre ({ at.x, at.y, 0.0 });
+                check (metres > 0.05 && metres < 1.21 * widest, juce::String (key) + " em " + arena.key + ": " + juce::String (metres, 2) + " m de largura na sala");
+            }
+        }
     }
 }
 
@@ -704,10 +763,10 @@ void checkDrafts()
     // Ao ar livre, o teto avisa que só se ouve.
     if (auto* ceiling = dynamic_cast<juce::TooltipClient*> (findTitled<juce::Button> (*editor, "Ceiling")))
     {
-        check (ceiling->getTooltip() != sala::openSkyHint, "teto comum sem aviso de ceu");
+        check (ceiling->getTooltip() != sala::openAirHint, "teto comum sem aviso de ceu");
         goTo (processor, sala::allArenas()[static_cast<std::size_t> (sala::findArena ("ice"))]);
         wait (200);
-        check (ceiling->getTooltip() == sala::openSkyHint, "aviso de ceu aberto no lago");
+        check (ceiling->getTooltip() == sala::openAirHint, "aviso de ceu aberto no lago");
     }
     processor.editorBeingDeleted (editor.get());
 }
@@ -777,16 +836,34 @@ void checkMouse()
     drag (room->listenerPoint(), room->listenerPoint() + juce::Point<float> (-80.0f, 0.0f));
     check (value (processor, "listenerx") < l0 - 0.03f, "arrastar o ouvinte muda listenerx");
 
-    // Bem perto da câmera o ouvinte vira uma etiqueta, que também se arrasta.
+    // Encostados no fundo ou nos cantos, a fonte e o ouvinte continuam na tela e na mão.
     {
-        const float far = value (processor, "listenery");
-        processor.state.getParameter ("listenery")->setValueNotifyingHost (processor.state.getParameter ("listenery")->convertTo0to1 (1.0f));
-        waitFor (*room);
-        wait (200);
-        const float before = value (processor, "listenery");
-        drag (room->listenerBadge(), room->listenerBadge() + juce::Point<float> (0.0f, -200.0f));
-        check (value (processor, "listenery") < before - 0.03f, "arrastar a etiqueta muda listenery");
-        processor.state.getParameter ("listenery")->setValueNotifyingHost (processor.state.getParameter ("listenery")->convertTo0to1 (far));
+        const auto put = [&] (const char* id, float v) { processor.state.getParameter (id)->setValueNotifyingHost (v); };
+        const auto place = processor.state.state.getProperty (sala::arenaProperty).toString();
+        const float before[] { value (processor, "sourcex"), value (processor, "sourcey"), value (processor, "listenerx"), value (processor, "listenery") };
+        const auto seen = juce::Rectangle<float> (0.0f, 0.0f, static_cast<float> (room->getWidth()), static_cast<float> (room->getHeight()) - 170.0f).reduced (40.0f);
+        for (const char* key : { "studio", "booth", "cathedral", "bathroom" })
+        {
+            goTo (processor, sala::allArenas()[static_cast<std::size_t> (sala::findArena (key))]);
+            waitFor (*room);
+            for (float x : { 0.0f, 1.0f })
+            {
+                put ("sourcex", x);
+                put ("sourcey", 1.0f);
+                put ("listenerx", 1.0f - x);
+                put ("listenery", 1.0f);
+                wait (120);
+                check (seen.contains (room->badgePoint()) && seen.contains (room->listenerBadge()), juce::String (key) + ": objetos na tela mesmo no fundo da sala, " + room->badgePoint().toString() + " e " + room->listenerBadge().toString());
+            }
+            drag (room->listenerBadge(), room->listenerBadge() + juce::Point<float> (0.0f, -60.0f));
+            check (value (processor, "listenery") < 0.97f, juce::String (key) + ": ouvinte sai do fundo arrastado");
+        }
+        presets::apply (processor.state, sala::factoryPresets().front());
+        processor.state.state.setProperty (sala::arenaProperty, place, nullptr);
+        put ("sourcex", before[0]);
+        put ("sourcey", before[1]);
+        put ("listenerx", before[2]);
+        put ("listenery", before[3]);
         waitFor (*room);
         wait (200);
     }

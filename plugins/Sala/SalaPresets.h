@@ -29,7 +29,7 @@ inline const std::vector<FactoryPreset>& factoryPresets()
         add (c, "Hallway", 2, 16, 2.8f, plaster, tile, plaster, { { "sourcey", 0.08f }, { "listenery", 0.85f }, { "diffusion", 45 }, { "mix", 32 } });
 
         c = "Studios";
-        add (c, "Dry Vocal Booth", 2.4f, 2.8f, 2.4f, foam, carpet, foam, { { "sourcey", 0.35f }, { "late", -6 }, { "mix", 22 } });
+        add (c, "Dry Vocal Booth", 2.4f, 2.8f, 2.4f, foam, carpet, foam, { { "sourcex", 0.42f }, { "sourcey", 0.35f }, { "listenerx", 0.66f }, { "late", -6 }, { "mix", 22 } });
         add (c, "Tracking Room", 7.5f, 10, 4.2f, wood, wood, curtain, { { "sourcex", 0.38f }, { "listenerx", 0.6f }, { "mix", 26 } });
         add (c, "Control Room", 5.2f, 6.8f, 2.9f, curtain, carpet, foam, { { "sourcey", 0.15f }, { "listenery", 0.6f }, { "mix", 30 } });
         add (c, "Bright Stone Room", 6.2f, 8.4f, 4.5f, brick, concrete, wood, { { "decay", 36 }, { "damping", 32 }, { "lowcut", 120 }, { "mix", 24 } });
@@ -74,8 +74,13 @@ inline const std::vector<FactoryPreset>& factoryPresets()
         add (c, "Echoes Down The Hall", 2.6f, 40, 3.2f, plaster, tile, plaster, { { "sourcey", 0.03f }, { "listenery", 0.4f }, { "delayon", 1 }, { "delaytime", 420 }, { "feedback", 55 }, { "delaytone", 3.5f }, { "delaylevel", -5 }, { "delaytoroom", 80 }, { "decay", 80 }, { "mix", 32 } });
         add (c, "Doubling Eighths", 6, 8, 3, curtain, carpet, foam, { { "delayon", 1 }, { "delaysync", 4 }, { "feedback", 25 }, { "delaytone", 7 }, { "pingpong", 0 }, { "delaylevel", -4 }, { "delaytoroom", 10 }, { "late", -8 }, { "mix", 30 } });
 
+        c = "Open air";
+        add (c, "Still Lake Night", 40, 60, 20, glass, tile, glass, { { "openair", 1 }, { "decay", 45 }, { "damping", 60 }, { "early", -4 }, { "late", -3 }, { "lowcut", 120 }, { "mix", 38 } });
+        add (c, "Mountain Echoes", 34, 60, 20, glass, tile, glass, { { "openair", 1 }, { "decay", 260 }, { "damping", 30 }, { "diffusion", 45 }, { "early", -12 }, { "late", 4 }, { "lowcut", 180 }, { "stereo", 140 }, { "mix", 48 } });
+        add (c, "Short Slap Outside", 14, 18, 8, glass, tile, glass, { { "openair", 1 }, { "decay", 60 }, { "damping", 45 }, { "early", -6 }, { "late", 2 }, { "lowcut", 150 }, { "mix", 40 } });
+
         c = "Creative";
-        add (c, "Frozen Lake", 38, 58, 20, glass, tile, glass, { { "decay", 260 }, { "damping", 25 }, { "motion", 60 }, { "predelay", 40 }, { "stereo", 150 }, { "lowcut", 250 }, { "early", -12 }, { "mix", 45 } });
+        add (c, "Frozen Lake", 38, 58, 20, glass, tile, glass, { { "openair", 1 }, { "damping", 40 }, { "early", -4 }, { "late", 2 }, { "lowcut", 150 }, { "stereo", 120 }, { "mix", 45 } });
         add (c, "Endless Pad", 30, 50, 20, plaster, wood, plaster, { { "decay", 400 }, { "damping", 62 }, { "diffusion", 100 }, { "motion", 80 }, { "early", -18 }, { "late", 3 }, { "lowcut", 180 }, { "highcut", 8500 }, { "mix", 55 } });
         add (c, "Dub Cave", 16, 32, 7, concrete, brick, concrete, { { "output", -3 }, { "decay", 55 }, { "damping", 80 }, { "delayon", 1 }, { "delaysync", 5 }, { "feedback", 72 }, { "delaytone", 2.5f }, { "delaylevel", -3 }, { "delaytoroom", 100 }, { "highcut", 5500 }, { "mix", 38 } });
         add (c, "Pocket Radio Closet", 2, 2.4f, 2.1f, foam, carpet, curtain, { { "lowcut", 700 }, { "highcut", 3200 }, { "early", 6 }, { "stereo", 20 }, { "mix", 60 } });
@@ -94,9 +99,12 @@ inline const FactoryPreset* findPreset (const juce::String& name)
 //==============================================================================
 inline const juce::Identifier arenaProperty { "arena" };
 
-// Ao ar livre o teto é céu: o material muda o som, mas não aparece.
-inline constexpr const char* openSkyHint = "Open sky: heard, not seen";
-inline bool hasOpenSky (const Arena& arena) { return juce::String (arena.key) == "ice"; }
+// Onde o teto não é o que se vê: ao ar livre não há nenhum; no lago com OPEN AIR desligado, só se ouve.
+inline constexpr const char* openAirHint = "Open air: nothing comes back from above";
+inline const char* skyHint (const Arena& arena, const Params& p)
+{
+    return p.openAir ? openAirHint : (juce::String (arena.key) == "ice" ? "Open sky: heard, not seen" : nullptr);
+}
 
 inline int findArena (const juce::String& key)
 {
@@ -147,7 +155,10 @@ inline const char* arenaKeyFor (const juce::String& preset)
         { "Echoes Down The Hall", "tunnel" },
         { "Doubling Eighths", "booth" },
         { "Frozen Lake", "ice" },
-        { "Endless Pad", "ice" },
+        { "Endless Pad", "cathedral" },
+        { "Still Lake Night", "ice" },
+        { "Mountain Echoes", "ice" },
+        { "Short Slap Outside", "ice" },
         { "Dub Cave", "cave" },
         { "Pocket Radio Closet", "booth" },
     };

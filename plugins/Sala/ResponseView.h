@@ -48,6 +48,9 @@ public:
         double end = scene.p.preDelay * 0.001 + rt;
         if (scene.p.delayOn && scene.p.delayLevel > -35.9f)
             end = juce::jmax (end, SalaDef::delaySeconds (scene.p) * 3.3);
+        for (const auto& r : scene.reflections)
+            if (r.echo && r.gain > 0.01)
+                end = juce::jmax (end, scene.p.preDelay * 0.001 + scene.gapOf (r));
         topDb = juce::jmax (6.0, scene.p.late > -35.9f ? tailStartDb (scene.p) + scene.p.late + 2.0 : 0.0);
         span = juce::jlimit (0.3, 30.0, end * 1.1);
         repaint();
@@ -106,14 +109,15 @@ public:
 
         if (p.late > -35.9f)
             paintTail (g, pre);
-        if (p.early > -35.9f)
-            for (const auto& r : scene.reflections)
-                if (r.order > 0)
-                {
-                    const double t = pre + scene.gapOf (r);
-                    bar (g, t, 20.0 * std::log10 (juce::jmax (1.0e-6, r.gain)) + p.early,
-                         PlotColours::early().withMultipliedAlpha (r.order == 1 ? 1.0f : (r.order == 2 ? 0.7f : 0.45f)), r.order == 1 ? 2.4f : 1.5f, heat (t));
-                }
+        for (const auto& r : scene.reflections)
+        {
+            const float fader = r.echo ? p.late : p.early;
+            if (r.order == 0 || fader < -35.9f)
+                continue;
+            const double t = pre + scene.gapOf (r);
+            bar (g, t, 20.0 * std::log10 (juce::jmax (1.0e-6, r.gain)) + fader,
+                 PlotColours::early().withMultipliedAlpha (r.order == 1 ? 1.0f : (r.order == 2 ? 0.7f : 0.45f)), r.order == 1 ? 2.4f : 1.5f, heat (t));
+        }
         if (p.delayOn && p.delayLevel > -35.9f)
         {
             const double step = SalaDef::delaySeconds (p), loss = 20.0 * std::log10 (juce::jmax (0.001, p.feedback * 0.01));

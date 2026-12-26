@@ -81,12 +81,13 @@ const char* tooltipFor (const juce::String& id)
         { "walls", "What the walls are made of: hard materials ring longer" },
         { "floor", "What the floor is made of" },
         { "ceiling", "What the ceiling is made of" },
-        { "decay", "Stretches or shortens the natural reverb time" },
+        { "openair", "No walls and no ceiling: the sound leaves and comes back later as an echo from the hills" },
+        { "decay", "Stretches or shortens the natural reverb time. In open air: how many echoes come back" },
         { "damping", "How fast the highs die away (50 % = natural)" },
         { "diffusion", "Low: separate echoes. High: a smooth tail" },
         { "predelay", "Silence between the direct sound and the room" },
         { "early", "Level of the first reflections" },
-        { "late", "Level of the reverb tail" },
+        { "late", "Level of the reverb tail. In open air: level of the echoes" },
         { "motion", "Slow movement inside the tail" },
         { "freeze", "Holds the current tail forever" },
         { "delayon", "Turns the delay on" },
@@ -183,6 +184,7 @@ public:
         setTooltip ("Click to choose what the " + surface.toLowerCase() + (surface == "Walls" ? " are" : " is") + " made of");
     }
     int material = 0;
+    bool sky = false; // teto ao ar livre
     juce::Colour accent { juce::Colours::white };
 
     void paintButton (juce::Graphics& g, bool over, bool down) override
@@ -193,7 +195,13 @@ public:
         g.setColour (over ? accent : juce::Colours::white.withAlpha (0.22f));
         g.drawRoundedRectangle (r, 9.0f, over ? 1.6f : 1.0f);
         const auto swatch = juce::Rectangle<float> (28.0f, 34.0f).withCentre ({ r.getX() + 19.0f, r.getCentreY() }).reduced (down ? 1.5f : 0.0f);
-        drawSwatch (g, swatch, material);
+        if (sky)
+        {
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xff2c5f9e), 0.0f, swatch.getY(), juce::Colour (0xffbfe0f2), 0.0f, swatch.getBottom(), false));
+            g.fillRoundedRectangle (swatch, 5.0f);
+        }
+        else
+            drawSwatch (g, swatch, material);
         g.setColour (juce::Colours::white.withAlpha (0.6f));
         g.drawRoundedRectangle (swatch, 5.0f, 1.0f);
         const auto words = r.withTrimmedLeft (38.0f).withTrimmedRight (2.0f).withSizeKeepingCentre (r.getWidth() - 40.0f, 34.0f);
@@ -209,7 +217,7 @@ public:
         g.fillPath (arrow);
         g.setColour (juce::Colours::white);
         g.setFont (juce::Font (juce::FontOptions (sans(), 12.5f, juce::Font::bold)));
-        g.drawFittedText (sala::materialName (material), words.withTrimmedTop (16.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
+        g.drawFittedText (sky ? "Open air" : sala::materialName (material), words.withTrimmedTop (16.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
     }
 };
 
@@ -657,7 +665,8 @@ public:
             snapshot = now;
             presetName = name;
             sceneChanged (p, place);
-        materials[2].setTooltip (sala::hasOpenSky (sala::allArenas()[static_cast<std::size_t> (place)]) ? sala::openSkyHint : "Click to choose what the ceiling is made of");
+        const auto* hint = sala::skyHint (sala::allArenas()[static_cast<std::size_t> (place)], p);
+            materials[2].setTooltip (hint != nullptr ? hint : "Click to choose what the ceiling is made of");
         }
 
         refreshSource();
@@ -886,6 +895,8 @@ private:
         });
     }
 
+    static constexpr int openAirItem = 100;
+
     // Lista de materiais de uma superfície (0 = paredes, 1 = piso, 2 = teto).
     void chooseMaterial (int surface, juce::Rectangle<int> screenArea)
     {
@@ -895,17 +906,31 @@ private:
         juce::PopupMenu menu;
         menu.setLookAndFeel (&lookAndFeel);
         menu.addSectionHeader (param->getName (64));
-        if (surface == 2 && sala::hasOpenSky (sala::allArenas()[static_cast<std::size_t> (sala::currentArena (processor.state))]))
-            menu.addSectionHeader (sala::openSkyHint);
+        // Sem teto é uma escolha de teto como as outras.
+        auto* sky = surface == 2 ? processor.state.getParameter ("openair") : nullptr;
+        const bool open = sky != nullptr && sky->getValue() > 0.5f;
+        if (sky != nullptr)
+        {
+            menu.addItem (openAirItem, "Open air (no ceiling, no walls)", true, open);
+            menu.addSeparator();
+        }
         for (int m = 0; m < sala::numMaterials; ++m)
-            menu.addCustomItem (m + 1, std::make_unique<MaterialItem> (m, m == now), nullptr, sala::materialName (m));
+            menu.addCustomItem (m + 1, std::make_unique<MaterialItem> (m, m == now && ! open), nullptr, sala::materialName (m));
         room.setSelected (surface);
         juce::Component::SafePointer<Content> safe (this);
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (screenArea), [safe, param] (int result) {
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (screenArea), [safe, param, sky] (int result) {
             if (safe == nullptr)
                 return;
             safe->room.setSelected (-1);
             if (result <= 0)
+                return;
+            if (sky != nullptr)
+            {
+                sky->beginChangeGesture();
+                sky->setValueNotifyingHost (result == openAirItem ? 1.0f : 0.0f);
+                sky->endChangeGesture();
+            }
+            if (result == openAirItem)
                 return;
             param->beginChangeGesture();
             param->setValueNotifyingHost (param->convertTo0to1 (static_cast<float> (result - 1)));
@@ -991,6 +1016,7 @@ private:
             choices.push_back (std::move (c));
         }
         setupToggle (drawer, freeze, "freeze", "Freeze the tail");
+        setupToggle (drawer, openAir, "openair", "Open air");
         setupToggle (drawer, delayOn, "delayon", "Delay on");
         setupToggle (drawer, pingPong, "pingpong", "Ping-pong");
         drawer.addAndMakeVisible (response);
@@ -1061,6 +1087,7 @@ private:
         for (auto& c : choices)
             c->box.setVisible (c->tab == t);
         freeze.setVisible (t == reverbTab);
+        openAir.setVisible (t == reverbTab);
         delayOn.setVisible (t == delayTab);
         pingPong.setVisible (t == delayTab);
         layoutDrawer();
@@ -1084,8 +1111,8 @@ private:
         const auto& arena = list[static_cast<std::size_t> (place)];
         const bool arrived = place != arenaIndex;
         const auto shape = [] (const sala::Params& q) {
-            return std::array<float, 10> { q.width, q.length, q.height, q.sourceX, q.sourceY, q.listenerX, q.listenerY,
-                                           static_cast<float> (q.walls), static_cast<float> (q.floor), static_cast<float> (q.ceiling) };
+            return std::array<float, 11> { q.width, q.length, q.height, q.sourceX, q.sourceY, q.listenerX, q.listenerY,
+                                           static_cast<float> (q.walls), static_cast<float> (q.floor), static_cast<float> (q.ceiling), q.openAir ? 1.0f : 0.0f };
         };
         echoWanted = ! arrived && (echoWanted || shape (p) != lastShape);
         lastShape = shape (p);
@@ -1093,6 +1120,7 @@ private:
         for (std::size_t i = 0; i < made.size(); ++i)
         {
             materials[i].material = made[i];
+            materials[i].sky = i == 2 && p.openAir;
             materials[i].repaint();
         }
         const int direction = arenaIndex < 0 ? 0 : (arrivalDirection != 0 ? arrivalDirection : (place > arenaIndex ? 1 : -1));
@@ -1426,7 +1454,10 @@ private:
         }
         else if (tab == reverbTab)
         {
-            freeze.setBounds (r.removeFromBottom (34).withSizeKeepingCentre (200, 34));
+            auto row = r.removeFromBottom (34);
+            freeze.setBounds (row.removeFromLeft (row.getWidth() / 2 - 5));
+            row.removeFromLeft (10);
+            openAir.setBounds (row);
             layoutKnobs (reverbTab, r, 3, r.getHeight() / 3);
         }
         else if (tab == delayTab)
@@ -1653,7 +1684,7 @@ private:
             const double rt = scene.midRt60();
             const auto s = scene.source(), l = scene.listener();
             const std::pair<const char*, juce::String> facts[] {
-                { "RT60", scene.p.freeze ? juce::String ("Frozen") : juce::String (rt, rt < 9.995 ? 2 : 1) + " s" },
+                { scene.p.openAir ? "MAIN ECHO" : "RT60", scene.p.freeze ? juce::String ("Frozen") : scene.p.openAir ? juce::String (scene.mainEcho(), 2) + " s" : juce::String (rt, rt < 9.995 ? 2 : 1) + " s" },
                 { "FIRST REFLECTION", juce::String (scene.firstReflection() * 1000.0, 1) + " ms" },
                 { "VOLUME", volumeText (scene.volume()) },
                 { "DISTANCE", juce::String ((s - l).length(), 1) + " m" } };
@@ -1720,7 +1751,7 @@ private:
     std::array<std::unique_ptr<juce::ParameterAttachment>, 3> dimensions;
     bool sizing = false;
     sala::Params sizeBase;
-    Toggle heroDelay, freeze, delayOn, pingPong, bypass;
+    Toggle heroDelay, freeze, openAir, delayOn, pingPong, bypass;
     juce::TextButton ping { "Ping" }, planButton { "Plan" }, controlsButton { "Controls" }, helpButton { "?" }, previousPreset, nextPreset;
     std::array<juce::TextButton, numTabs> tabs;
     PresetButton presetButton;
@@ -1733,7 +1764,7 @@ private:
     bool drawerOpen = false;
     double drawerPosition = 0.0, greeting = 0.0, sinceOnset = 1.0, sinceEcho = 1.0;
     bool echoWanted = false;
-    std::array<float, 10> lastShape {};
+    std::array<float, 11> lastShape {};
     unsigned lastOnsets = 0;
     juce::Rectangle<int> meterArea, factsArea;
     float inLevel = 0.0f, outLevel = 0.0f;

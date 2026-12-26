@@ -2,7 +2,8 @@
 
 // Fundo fotográfico dos cenários: uma imagem calculada antes, adaptada na hora às medidas e aos
 // materiais da sala. A câmera fica sempre no mesmo ponto relativo da sala; assim, esticar a sala
-// equivale a esticar a imagem em torno do ponto de fuga, sem precisar de profundidade.
+// equivale a esticar a imagem em torno do ponto de fuga, sem precisar de profundidade. Esticar
+// demais deforma os móveis: staged() diz até onde o desenho acompanha as medidas.
 //
 //   <key>.jpg      imagem do lugar com as medidas e os materiais do preset do cenário
 //   <key>-luz.jpg  luz que chega às superfícies, linear: sRGB (luz / lightRange)
@@ -98,8 +99,7 @@ struct Photo
         int w = 0, h = 0;
         std::vector<juce::uint16> px;
     };
-    Light light, soft; // soft: desvio suave em torno de softMean, para a sala vazia
-    std::array<std::array<float, 3>, 3> softMean {}; // parede, piso, teto
+    Light light;
     Summary summary;
 
     bool isValid() const { return ! levels.empty(); }
@@ -262,66 +262,9 @@ namespace detail
         out.light.w = w;
         out.light.h = h;
         out.light.px.resize (count * 4);
-        std::array<Tone, 3> mean {};
-        std::array<float, 3> weight {};
         for (std::size_t i = 0; i < count; ++i)
-        {
             for (std::size_t c = 0; c < 3; ++c)
                 out.light.px[i * 4 + c] = static_cast<juce::uint16> (tone[i][c]);
-            if (kind[i] >= 0)
-            {
-                const auto s = static_cast<std::size_t> (kind[i]);
-                for (std::size_t c = 0; c < 3; ++c)
-                    mean[s][c] += tone[i][c];
-                weight[s] += 1.0f;
-            }
-        }
-        for (std::size_t s = 0; s < 3; ++s)
-            for (std::size_t c = 0; c < 3; ++c)
-                mean[s][c] = weight[s] > 0.0f ? mean[s][c] / weight[s] : 4600.0f;
-        for (std::size_t s : { 1u, 2u }) // o piso vazio não fica preso à sombra do que havia nele
-            for (std::size_t c = 0; c < 3; ++c)
-                mean[s][c] = juce::jmax (mean[s][c], mean[0][c] - (s == 1 ? 200.0f : 700.0f));
-        out.softMean = mean;
-
-        // Sala vazia: a mesma luz, bem amaciada.
-        const int wide = 6;
-        out.soft.w = juce::jmax (2, w / wide);
-        out.soft.h = juce::jmax (2, h / wide);
-        out.soft.px.resize (static_cast<std::size_t> (out.soft.w * out.soft.h) * 4);
-        std::vector<Tone> lift (static_cast<std::size_t> (out.soft.w * out.soft.h));
-        for (int y = 0; y < out.soft.h; ++y)
-            for (int x = 0; x < out.soft.w; ++x)
-            {
-                Tone sum {};
-                float n = 0.001f;
-                for (int j = 0; j < wide; ++j)
-                    for (int i = 0; i < wide; ++i)
-                    {
-                        const auto from = static_cast<std::size_t> (juce::jmin (h - 1, y * wide + j) * w + juce::jmin (w - 1, x * wide + i));
-                        if (kind[from] < 0)
-                            continue;
-                        for (std::size_t c = 0; c < 3; ++c)
-                            sum[c] += tone[from][c] - mean[static_cast<std::size_t> (kind[from])][c];
-                        n += 1.0f;
-                    }
-                for (std::size_t c = 0; c < 3; ++c)
-                    lift[static_cast<std::size_t> (y * out.soft.w + x)][c] = sum[c] / n;
-            }
-        for (int pass = 0; pass < 6; ++pass)
-        {
-            const auto before = lift;
-            for (int y = 0; y < out.soft.h; ++y)
-                for (int x = 0; x < out.soft.w; ++x)
-                    for (std::size_t c = 0; c < 3; ++c)
-                    {
-                        const auto at = [&] (int i, int j) { return before[static_cast<std::size_t> (juce::jlimit (0, out.soft.h - 1, j) * out.soft.w + juce::jlimit (0, out.soft.w - 1, i))][c]; };
-                        lift[static_cast<std::size_t> (y * out.soft.w + x)][c] = 0.2f * (at (x, y) + at (x - 1, y) + at (x + 1, y) + at (x, y - 1) + at (x, y + 1));
-                    }
-        }
-        for (std::size_t i = 0; i < lift.size(); ++i)
-            for (std::size_t c = 0; c < 3; ++c)
-                out.soft.px[i * 4 + c] = static_cast<juce::uint16> (juce::jlimit (0.0f, 8191.0f, 4096.0f + 0.5f * lift[i][c])); // desvio em torno da média da superfície
     }
 
     inline Summary summarise (const Raster& a)
@@ -447,7 +390,6 @@ struct Fit
     double sideways = 1.0;   // tangente horizontal nova / original
     double upwards = 1.0;    // idem na vertical
     double edgeV = 0.66;     // tangente até onde a imagem vale, na vertical
-    float bare = 0.0f;       // 0 = foto; 1 = sala vazia só com os materiais (proporção distante demais)
 };
 
 inline Fit fitOf (const Arena& arena, const Params& p)
@@ -459,15 +401,105 @@ inline Fit fitOf (const Arena& arena, const Params& p)
     f.eye = { f.eye0.x * sx, f.eye0.y * sy, f.eye0.z * sz };
     f.sideways = sx / sy;
     f.upwards = sz / sy;
-    // Móveis esticados até uns 2,6 : 1 ainda passam. Dali em diante a sala se esvazia, numa faixa
-    // curta: móvel meio transparente é pior que móvel esticado.
-    const double skew = std::abs (std::log2 (f.upwards / f.sideways));
-    // Comprida demais: a imagem não alcança o que está perto da câmera.
-    const double reach = -std::log2 (juce::jmin (f.sideways, f.upwards));
-    // Curta demais: sobraria só o miolo da imagem, ampliado até virar um borrão.
-    const double blur = 0.5 * std::log2 (f.upwards * f.sideways);
-    f.bare = juce::jmax (smooth (1.40f, 1.48f, static_cast<float> (skew)), smooth (2.8f, 3.1f, static_cast<float> (reach)), smooth (2.1f, 2.2f, static_cast<float> (blur)));
     return f;
+}
+
+//==============================================================================
+// Medidas e posições para o desenho. A foto só pode ser esticada um pouco antes de os móveis
+// parecerem de borracha; então a sala desenhada segue a de verdade de perto nas mudanças
+// pequenas e vai cedendo nas grandes. Numa sala maior, quem toca e quem ouve também ficam menores,
+// só não tanto quanto deveriam, para não sumirem. O som não passa por aqui.
+constexpr double mostSkew = 0.32;   // oitavas entre largura e altura: até 1,25 para 1
+constexpr double mostCloser = 1.0;  // oitavas que a foto pode crescer...
+constexpr double sizeShare = 0.6;   // quanto do tamanho geral aparece nas pessoas e nos instrumentos
+constexpr double mostFarther = 0.5; // ...e encolher, até faltar imagem nas bordas
+
+inline double easing (double x, double most) { return most * std::tanh (x / most); }
+
+// Quanto cada medida desenhada vale da medida real. Exato na sala da própria foto.
+inline Params stagedSize (const Arena& arena, Params p)
+{
+    const auto& from = original (arena);
+    const double w = std::log2 (p.width / from.width), l = std::log2 (p.length / from.length), h = std::log2 (p.height / from.height);
+    const double skew = easing (h - w, mostSkew), near = 0.5 * (w + h) - l, closer = easing (near, near > 0.0 ? mostCloser : mostFarther);
+    const double sideways = closer - 0.5 * skew, upwards = closer + 0.5 * skew, length = (sizeShare * (w + l + h) - sideways - upwards) / 3.0;
+    double W = from.width * std::exp2 (length + sideways), L = from.length * std::exp2 (length), H = from.height * std::exp2 (length + upwards);
+    // Crescer por igual não muda a foto: traz tudo para a faixa que o modelo aceita.
+    const double k = juce::jmin (1.0, 40.0 / W, juce::jmin (60.0 / L, 20.0 / H)), up = juce::jmax (1.0, 2.0 / (W * k), juce::jmax (2.0 / (L * k), 2.0 / (H * k)));
+    p.width = static_cast<float> (W * k * up);
+    p.length = static_cast<float> (L * k * up);
+    p.height = static_cast<float> (H * k * up);
+    return p;
+}
+
+// Teto alto: horizonte mais baixo na tela, para caber a altura.
+inline double horizonOf (const Params& p) { return 0.46 + 0.10 * juce::jlimit (0.0, 1.0, (p.height - 4.0) / 12.0); }
+
+// Sala mais comprida que a da imagem: aproxima a lente até quase caber na foto; o resto é continuação espelhada.
+// Mais curta: abre um pouco a lente, para mostrar mais do lugar e ampliar menos a foto.
+inline double lensOf (const Fit& fit, const Params& p, double w, double h)
+{
+    const double base = windowFocal * w, margin = 0.018 * w, horizon = horizonOf (p);
+    const double needU = (0.5 * w + margin) / base / fit.sideways / edgeU, needV = (juce::jmax (horizon, 1.0 - horizon) * h + margin) / base / fit.upwards / fit.edgeV;
+    const double need = juce::jmax (needU, needV);
+    return need > 1.0 ? std::pow (need, 0.75) : juce::jlimit (0.72, 1.0, std::sqrt (need / 0.6));
+}
+
+// Quem está atrás ou ao lado da câmera entra em cena: o piso inteiro cabe na parte que se vê.
+struct Stage
+{
+    double width, length, reach; // reach: metros à vista de cada lado, por metro à frente da câmera
+    Vec3 eye;
+
+    // hidden: largura da tela coberta pela gaveta.
+    Stage (const Arena& arena, const Params& staged, double w, double h, double hidden) : width (staged.width), length (staged.length)
+    {
+        const auto fit = fitOf (arena, staged);
+        eye = fit.eye;
+        reach = juce::jmin (0.58, (0.5 * (w - hidden) - 0.06 * w) / (windowFocal * w * lensOf (fit, staged, w, h)));
+    }
+
+    // Longe o bastante da câmera para o objeto não descer atrás da barra de controles.
+    double nearest() const { return eye.y - juce::jmin (0.42 * eye.y, juce::jmax (2.2, 3.4 * (eye.z - 0.8))); }
+
+    // Igual até "knee"; dali até "top" comprime para caber em "most".
+    static double squeeze (double v, double knee, double most, double top) { return top <= most || v <= knee ? v : knee + (v - knee) * (most - knee) / (top - knee); }
+    static double release (double v, double knee, double most, double top) { return top <= most || v <= knee ? v : knee + (v - knee) * (top - knee) / (most - knee); }
+
+    template <typename Map>
+    double across (double x, double y, Map&& map) const
+    {
+        const double seen = reach * (eye.y - y), side = x < eye.x ? -1.0 : 1.0;
+        return eye.x + side * map (std::abs (x - eye.x), 0.6 * seen, seen, side < 0.0 ? eye.x : width - eye.x);
+    }
+
+    Params place (Params p) const // frações reais -> frações desenhadas
+    {
+        const auto put = [this] (float& fx, float& fy) {
+            const double most = nearest(), y = squeeze (fy * length, 0.6 * most, most, length), x = across (fx * width, y, squeeze);
+            fx = static_cast<float> (x / width);
+            fy = static_cast<float> (y / length);
+        };
+        put (p.sourceX, p.sourceY);
+        put (p.listenerX, p.listenerY);
+        return p;
+    }
+
+    // Ponto do piso desenhado (metros) -> frações reais.
+    juce::Point<double> fractions (double x, double y) const
+    {
+        const double most = nearest();
+        y = juce::jlimit (0.0, most, y);
+        return { juce::jlimit (0.0, 1.0, across (x, y, release) / width), juce::jlimit (0.0, 1.0, release (y, 0.6 * most, most, length) / length) };
+    }
+};
+
+inline Params staged (const Arena& arena, const Params& p, double w, double h, double hidden)
+{
+    if (! has (arena) || w < 10.0)
+        return p;
+    const auto sized = stagedSize (arena, p);
+    return Stage (arena, sized, w, h, hidden).place (sized);
 }
 
 // Desvio máximo do olhar: a imagem tem pouca sobra dos lados.
@@ -487,15 +519,8 @@ inline void aim (ArenaCamera& camera, const Arena& arena, const Params& p, juce:
     }
     const auto fit = fitOf (arena, p);
     limitLook (yaw, pitch);
-    const double w = screen.getWidth(), h = screen.getHeight(), base = windowFocal * w, margin = 0.018 * w;
-    // Teto alto: horizonte mais baixo na tela, para caber a altura.
-    const double horizon = 0.46 + 0.10 * juce::jlimit (0.0, 1.0, (p.height - 4.0) / 12.0);
-    const double needU = (0.5 * w + margin) / base / fit.sideways / edgeU, needV = (juce::jmax (horizon, 1.0 - horizon) * h + margin) / base / fit.upwards / fit.edgeV;
-    // Sala mais comprida que a da imagem: aproxima a lente até quase caber na foto; o resto é continuação espelhada.
-    // Mais curta: abre um pouco a lente, para mostrar mais do lugar e ampliar menos a foto.
-    const double need = juce::jmax (needU, needV), lens = need > 1.0 ? std::pow (need, 0.75) : juce::jlimit (0.72, 1.0, std::sqrt (need / 0.6));
-    const double zoom = 1.0 + (lens - 1.0) * (1.0 - fit.bare);
-    camera.setPhoto (fit.eye, base * zoom, screen.getCentreX() - 0.5 * hidden, screen.getY() + h * horizon, yaw, pitch);
+    const double w = screen.getWidth(), h = screen.getHeight(), focal = windowFocal * w * lensOf (fit, p, w, h);
+    camera.setPhoto (fit.eye, focal, screen.getCentreX() - 0.5 * hidden, screen.getY() + h * horizonOf (p), yaw, pitch);
 }
 
 //==============================================================================
@@ -614,14 +639,13 @@ namespace detail
             const std::array<int, 3> wanted { p.walls, p.floor, p.ceiling };
             const std::array<bool, 3> changed { p.walls != fit.from.walls, p.floor != fit.from.floor, p.ceiling != fit.from.ceiling };
             for (std::size_t s = 0; s < 3; ++s)
-                if (changed[s] || fit.bare > 0.004f)
+                if (changed[s])
                 {
                     material[s] = &texture (wanted[s]);
                     repaints = true;
                 }
             if (! repaints)
                 return;
-            const int minimum = juce::roundToInt (fit.bare * 255.0f);
             cover.resize (photo.id.px.size() / 4);
             for (std::size_t i = 0; i < cover.size(); ++i)
             {
@@ -629,7 +653,7 @@ namespace detail
                 for (std::size_t s = 0; s < 3; ++s)
                     if (changed[s])
                         sum += photo.id.px[i * 4 + s];
-                cover[i] = static_cast<juce::uint8> (juce::jlimit (minimum, 255, sum));
+                cover[i] = static_cast<juce::uint8> (juce::jmin (255, sum));
             }
         }
 
@@ -716,19 +740,7 @@ namespace detail
             const auto tex = [&] (int c) { return static_cast<int> (static_cast<float> (lane (total, c)) * share); };
 
             int light[4];
-            if (fit.bare < 0.996f)
-                sample (photo.light, u0, v0, light);
-            if (fit.bare > 0.004f)
-            {
-                int soft[4];
-                sample (photo.soft, u0, v0, soft);
-                const auto& mean = photo.softMean[static_cast<std::size_t> (hit.surface)];
-                for (int c = 0; c < 3; ++c)
-                {
-                    const float even = mean[static_cast<std::size_t> (c)] + static_cast<float> (soft[c] - 4096);
-                    light[c] = fit.bare < 0.996f ? light[c] + static_cast<int> ((even - static_cast<float> (light[c])) * fit.bare) : static_cast<int> (even);
-                }
-            }
+            sample (photo.light, u0, v0, light);
             const auto& curve = film();
             for (int c = 0; c < 3; ++c)
                 rgb[c] = curve[static_cast<std::size_t> (juce::jlimit (0, 11263, tex (c) + light[c]))];
@@ -758,8 +770,6 @@ namespace detail
                 ru = -0.8f * u;
                 rough = 4;
             }
-            if (fit.bare > 0.5f)
-                rough = juce::jmax (rough, 4); // sala vazia: o reflexo não mostra os móveis
             const float cosine = facing / std::sqrt (1.0f + u * u + v * v), grazing = (1.0f - cosine) * (1.0f - cosine);
             const float amount = static_cast<float> (gloss) / 255.0f * (0.16f + 0.84f * grazing * grazing);
             const auto& mirror = photo.levels[static_cast<std::size_t> (juce::jmin (rough, static_cast<int> (photo.levels.size()) - 1))];
@@ -841,12 +851,6 @@ inline bool paint (juce::Image& out, const Arena& arena, const Params& p, const 
 }
 
 //==============================================================================
-// Quanto da silhueta mostrar: some aos poucos quando o ouvinte chega na câmera.
-inline float listenerVisibility (const ArenaCamera& camera, Vec3 listener)
-{
-    return smooth (0.8f, 1.5f, static_cast<float> (camera.depth (listener)));
-}
-
 // Vida da cena: poeira que só aparece onde a foto tem luz e brilha um pouco com a cauda.
 inline void paintLive (juce::Graphics& g, const ArenaView& view, const Arena& arena)
 {

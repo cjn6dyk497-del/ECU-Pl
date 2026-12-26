@@ -8,8 +8,10 @@
 //            ├─► delay ──► nível ──────────────┐
 //            │      └──► delayToRoom ─┐        ├─► cortes ► largura ► mix ► saída
 //            └────────────────────────┴► sala ─┘
-//   sala: linha ─┬─► 62 reflexões (até 3 batidas) ► early
+//   sala: linha ─┬─► até 62 reflexões ► early
 //                └─► difusores ► cauda ► late
+//   Da segunda batida em diante a reflexão se espalha (difusor próprio), como numa parede de verdade.
+//   Ao ar livre: chão ► early; ecos das encostas ► difusor largo ► late; a cauda é só um sussurro.
 //
 // Sem latência. Mudança de geometria usa passagem cruzada, sem deslizar a afinação.
 namespace sala
@@ -32,16 +34,21 @@ public:
         fs = sampleRate;
         for (auto& ear : roomLines)
             for (auto& band : ear)
-                band.prepare (static_cast<int> (1.05 * fs));
+                band.prepare (static_cast<int> (longestPath * fs));
         for (auto& l : echoLines)
             l.prepare (static_cast<int> (maxDelaySeconds * fs));
         tail.prepare (fs);
-        diffuser[0].prepare (fs, false);
-        diffuser[1].prepare (fs, true);
+        for (std::size_t e = 0; e < 2; ++e)
+        {
+            diffuser[e].prepare (fs, Diffuser::tail, e == 1);
+            scatter[e].prepare (fs, Diffuser::scatter, e == 1);
+            hillside[e].prepare (fs, Diffuser::hillside, e == 1);
+        }
+        bassSplit = static_cast<float> (1.0 - std::exp (-2 * dsp::kPi * 220.0 / fs));
 
         splitLow = static_cast<float> (1.0 - std::exp (-2 * dsp::kPi * 350.0 / fs));
         splitHigh = static_cast<float> (1.0 - std::exp (-2 * dsp::kPi * 1400.0 / fs));
-        for (auto* g : { &earlyLevel, &lateLevel, &tailInput, &spread, &echoIn, &echoLevel, &echoToRoom, &feedback, &pingPong, &width, &dry, &wet })
+        for (auto* g : { &earlyLevel, &lateLevel, &tailInput, &spread, &rough, &echoIn, &echoLevel, &echoToRoom, &feedback, &pingPong, &width, &dry, &wet })
             g->prepare (fs, 0.02);
         for (auto* g : { &lowCut, &highCut, &tone })
             g->prepare (fs / chunkSize, 0.03);
@@ -63,8 +70,10 @@ public:
         for (auto& l : echoLines)
             l.reset();
         tail.reset();
-        for (auto& d : diffuser)
-            d.reset();
+        for (auto* pair : { &diffuser, &scatter, &hillside })
+            for (auto& d : *pair)
+                d.reset();
+        sideBass = 0;
         for (auto* pair : { &wetHp, &wetLp, &echoHp, &echoLp })
             for (auto& f : *pair)
                 f.reset();
@@ -103,20 +112,26 @@ public:
     const Telemetry& telemetry() const { return levels; }
 
 private:
-    static constexpr int earlyOrder = 3, numTaps = reflectionCount (earlyOrder) - 1;
+    static constexpr int earlyOrder = 3, numTaps = std::max (reflectionCount (earlyOrder), openAirCount) - 1;
+    static constexpr double longestPath = 4.1; // segundos: os ecos de longe
+    enum Group { clean = 0, scattered, distant, numGroups };
+    using Groups = float[numGroups][2][chunkSize]; // [grupo][ouvido]
     static constexpr std::size_t u (int i) { return static_cast<std::size_t> (i); }
 
     struct Tap
     {
         int delay[2] {};      // esquerda, direita
         float gain[2][3] {};  // por ouvido: tudo, passa-baixas de 1,4 kHz, passa-baixas de 350 Hz
+        Group group = clean;
     };
 
     struct RoomSet
     {
         std::array<Tap, static_cast<std::size_t> (numTaps)> taps {};
+        int count = 0;
         int tailDelay = 0;
         float tailGain = 0;
+        float tailFeed[3] { 1, 0, 0 }; // cor da entrada da cauda, nas mesmas três faixas
     };
 
     static float level (float db, float muteAt = -36.0f) { return db <= muteAt + 0.01f ? 0.0f : static_cast<float> (dsp::dbToGain (std::min (db, 24.0f))); }
@@ -129,7 +144,8 @@ private:
     {
         return a.width == b.width && a.length == b.length && a.height == b.height && a.walls == b.walls && a.floor == b.floor
             && a.ceiling == b.ceiling && a.sourceX == b.sourceX && a.sourceY == b.sourceY && a.listenerX == b.listenerX
-            && a.listenerY == b.listenerY && a.decay == b.decay && a.damping == b.damping && a.preDelay == b.preDelay;
+            && a.listenerY == b.listenerY && a.decay == b.decay && a.damping == b.damping && a.preDelay == b.preDelay
+            && a.diffusion == b.diffusion && a.openAir == b.openAir;
     }
 
     int echoSamples() const
@@ -157,6 +173,7 @@ private:
         lateLevel.setTarget (level (p.late));
         tailInput.setTarget (p.freeze ? 0.0 : 1.0);
         spread.setTarget (0.0072 * finite (p.diffusion, 0, 100, 70));
+        rough.setTarget (0.01 * finite (p.diffusion, 0, 100, 70));
         tail.setFreeze (p.freeze);
         tail.setMotion (finite (p.motion, 0, 100, 20) / 100.0);
 
@@ -185,8 +202,11 @@ private:
         const double pre = finite (p.preDelay, 0, 200, 0) / 1000.0;
         const auto src = sourcePosition (p), ear = listenerPosition (p);
         const double direct = detail::distance (src, ear) / speedOfSound;
-        const int longest = static_cast<int> (1.05 * fs);
+        const int longest = static_cast<int> (longestPath * fs);
 
+        // Nenhuma sala é um retângulo perfeito: da segunda batida em diante o caminho varia um pouco,
+        // e as reflexões deixam de cair em intervalos iguais.
+        const double uneven = 0.0003 * finite (p.diffusion, 0, 100, 70);
         int count = 0;
         double energy = 0;
         forEachReflection (p, earlyOrder, [&] (const Reflection& r)
@@ -194,6 +214,8 @@ private:
             if (r.order == 0)
                 return;
             auto& tap = set.taps[u (count++)];
+            tap.group = r.echo ? distant : (r.order > 1 ? scattered : clean);
+            const double odd = std::sin (12.9898 * r.shape + 1.0) * 43758.5453, wobble = r.order > 1 ? uneven * (2.0 * (odd - std::floor (odd)) - 1.0) : 0.0;
             const double side = r.delay > 0 ? std::clamp ((r.x - ear.x) / (r.delay * speedOfSound), -1.0, 1.0) : 0.0;
             const double low = 0.5 * (r.bandGain[0] + r.bandGain[1]), mid = 0.5 * (r.bandGain[2] + r.bandGain[3]), high = 0.5 * (r.bandGain[4] + r.bandGain[5]);
             energy += r.gain * r.gain;
@@ -201,13 +223,17 @@ private:
             {
                 const double toward = e == 0 ? -side : side;                  // 1 = vem deste lado
                 const double lag = 0.00065 * std::max (0.0, -toward);         // o ouvido oposto recebe depois
-                const double g = std::sqrt (1.0 + 0.9 * toward);
-                tap.delay[e] = std::min (longest, static_cast<int> (std::lround ((r.delay - direct + pre + lag) * fs)));
-                tap.gain[e][0] = static_cast<float> (g * high);
-                tap.gain[e][1] = static_cast<float> (g * (mid - high));
-                tap.gain[e][2] = static_cast<float> (g * (low - mid));
+                // A cabeça faz sombra nos agudos e quase nada nos graves; de trás, a orelha tapa um pouco do brilho.
+                const double h = high * std::sqrt (1.0 + 0.95 * toward) * (1.0 - 0.22 * std::max (0.0, -std::cos (r.azimuth)));
+                const double m = mid * std::sqrt (1.0 + 0.75 * toward), l = low * std::sqrt (1.0 + 0.4 * toward);
+                tap.delay[e] = std::min (longest, static_cast<int> (std::lround ((r.delay * (1.0 + wobble) - direct + pre + lag) * fs)));
+                tap.gain[e][0] = static_cast<float> (h);
+                tap.gain[e][1] = static_cast<float> (m - h);
+                tap.gain[e][2] = static_cast<float> (l - m);
             }
         });
+
+        set.count = count;
 
         // A cauda entra quando as reflexões começam a se amontoar: um livre caminho médio
         // depois do som direto, mais o tempo da linha mais curta.
@@ -221,11 +247,18 @@ private:
         // Fontes distantes e salas vivas somam muito mais energia que o som direto. Comprime essa
         // diferença para o Mix servir a qualquer sala, sem mexer no equilíbrio reflexões/cauda.
         const double norm = std::min (2.5, std::pow (std::max (energy, 1.0e-6), -0.4));
-        for (auto& tap : set.taps)
+        for (auto& tap : set.taps) // inclui as que sobram, para nada antigo ficar guardado
             for (auto& earGains : tap.gain)
                 for (float& g : earGains)
                     g = static_cast<float> (g * norm);
         set.tailGain = static_cast<float> (norm * std::sqrt (rate * loss * tail.wantedMean()));
+
+        // A cauda já nasce com a cor da sala: menos agudos do que a fonte emite para a frente.
+        const auto colour = [&] (int a, int b) { return std::sqrt ((detail::tailColour (p, a) + detail::tailColour (p, b)) / (detail::tailColour (p, 2) + detail::tailColour (p, 3))); };
+        const double lowEnd = colour (0, 1), highEnd = colour (4, 5);
+        set.tailFeed[0] = static_cast<float> (highEnd);
+        set.tailFeed[1] = static_cast<float> (1.0 - highEnd);
+        set.tailFeed[2] = static_cast<float> (lowEnd - 1.0);
     }
 
     // A cada 32 amostras contadas desde o reset, para o resultado não depender do bloco.
@@ -233,7 +266,7 @@ private:
     {
         if (fresh)
         {
-            for (auto* g : { &earlyLevel, &lateLevel, &tailInput, &spread, &echoIn, &echoLevel, &echoToRoom, &feedback, &pingPong, &width, &dry, &wet, &lowCut, &highCut, &tone })
+            for (auto* g : { &earlyLevel, &lateLevel, &tailInput, &spread, &rough, &echoIn, &echoLevel, &echoToRoom, &feedback, &pingPong, &width, &dry, &wet, &lowCut, &highCut, &tone })
                 g->snap();
             tail.setRoom (roomParams);
             computeRoom (rooms[0]);
@@ -343,15 +376,16 @@ private:
         echoLines[1].write (position, toLine[1], m);
     }
 
-    void addTaps (const RoomSet& set, float from, float slope, float (*early)[chunkSize], int m) const
+    void addTaps (const RoomSet& set, float from, float slope, Groups& groups, int m) const
     {
-        for (const auto& tap : set.taps)
+        for (int k = 0; k < set.count; ++k)
             for (std::size_t e = 0; e < 2; ++e)
             {
+                const auto& tap = set.taps[u (k)];
                 const auto start = position - tap.delay[e];
                 const float *full = roomLines[e][0].at (start), *mid = roomLines[e][1].at (start), *low = roomLines[e][2].at (start);
                 const float g0 = tap.gain[e][0], g1 = tap.gain[e][1], g2 = tap.gain[e][2];
-                float* out = early[e];
+                float* out = groups[tap.group][e];
                 if (slope == 0.0f)
                     for (int s = 0; s < m; ++s)
                         out[s] += g0 * full[s] + g1 * mid[s] + g2 * low[s];
@@ -363,7 +397,8 @@ private:
 
     void processChunk (float* left, float* right, int m)
     {
-        float in[2][chunkSize] {}, echo[2][chunkSize], early[2][chunkSize] {}, late[2][chunkSize];
+        float in[2][chunkSize] {}, echo[2][chunkSize], late[2][chunkSize];
+        Groups returned {};
         for (int s = 0; s < m; ++s)
         {
             in[0][s] = std::isfinite (left[s]) ? left[s] : 0.0f;
@@ -396,25 +431,33 @@ private:
         const RoomSet &now = rooms[u (current)], &next = rooms[u (1 - current)];
         const float slope = roomFading ? 1.0f / static_cast<float> (roomFade) : 0.0f;
         const float start = roomFading ? static_cast<float> (roomPosition + 1) * slope : 0.0f;
-        addTaps (now, 1.0f - start, -slope, early, m);
+        addTaps (now, 1.0f - start, -slope, returned, m);
         if (roomFading)
-            addTaps (next, start, slope, early, m);
+            addTaps (next, start, slope, returned, m);
 
-        float send[2][chunkSize];
-        const float *a0 = roomLines[0][0].at (position - now.tailDelay), *a1 = roomLines[1][0].at (position - now.tailDelay);
-        const float *b0 = roomLines[0][0].at (position - next.tailDelay), *b1 = roomLines[1][0].at (position - next.tailDelay);
+        float send[2][chunkSize] {};
+        const auto feed = [&] (const RoomSet& set, float from, float step) {
+            for (std::size_t e = 0; e < 2; ++e)
+            {
+                const auto from0 = position - set.tailDelay;
+                const float *full = roomLines[e][0].at (from0), *mid = roomLines[e][1].at (from0), *low = roomLines[e][2].at (from0);
+                for (int s = 0; s < m; ++s)
+                    send[e][s] += (from + step * static_cast<float> (s)) * (set.tailFeed[0] * full[s] + set.tailFeed[1] * mid[s] + set.tailFeed[2] * low[s]);
+            }
+        };
+        feed (now, 1.0f - start, -slope);
+        if (roomFading)
+            feed (next, start, slope);
         for (int s = 0; s < m; ++s)
         {
-            float l = a0[s], r = a1[s];
-            if (roomFading)
+            const float gate = tailInput.next(), amount = spread.next(), mixed = rough.next();
+            for (std::size_t e = 0; e < 2; ++e)
             {
-                const float f = start + slope * static_cast<float> (s);
-                l += f * (b0[s] - l);
-                r += f * (b1[s] - r);
+                send[e][s] = diffuser[e].process (gate * send[e][s], amount);
+                float &near = returned[scattered][e][s], &far = returned[distant][e][s];
+                near += mixed * (scatter[e].process (near, amount) - near);
+                far += mixed * (hillside[e].process (far, amount) - far);
             }
-            const float gate = tailInput.next(), amount = spread.next();
-            send[0][s] = diffuser[0].process (gate * l, amount);
-            send[1][s] = diffuser[1].process (gate * r, amount);
         }
         // Congelando: nada mais entra, nem o que restou nos difusores.
         if (tailInput.current() == 0.0f)
@@ -422,15 +465,25 @@ private:
                 std::fill (c, c + m, 0.0f);
         tail.process (position, send[0], send[1], late[0], late[1], m);
 
+        // Os dois ouvidos quase concordam nos graves, mesmo numa cauda difusa.
+        for (int s = 0; s < m; ++s)
+        {
+            const float side = 0.5f * (late[0][s] - late[1][s]);
+            sideBass += bassSplit * (side - sideBass) + 1.0e-24f;
+            late[0][s] -= 0.6f * sideBass;
+            late[1][s] += 0.6f * sideBass;
+        }
+
+        float early[2][chunkSize];
         for (int s = 0; s < m; ++s)
         {
             const float ge = earlyLevel.next(), f = start + slope * static_cast<float> (s);
-            const float gl = lateLevel.next() * (roomFading ? now.tailGain + f * (next.tailGain - now.tailGain) : now.tailGain);
+            const float back = lateLevel.next(), gl = back * (roomFading ? now.tailGain + f * (next.tailGain - now.tailGain) : now.tailGain);
             float out[2];
             for (std::size_t c = 0; c < 2; ++c)
             {
-                early[c][s] *= ge;
-                late[c][s] *= gl;
+                early[c][s] = ge * (returned[clean][c][s] + returned[scattered][c][s]);
+                late[c][s] = gl * late[c][s] + back * returned[distant][c][s];
                 out[c] = static_cast<float> (wetLp[c].low (wetHp[c].high (static_cast<double> (early[c][s] + late[c][s] + echo[c][s]) + 1.0e-24))) + 1.0e-24f;
             }
             const float mid = 0.5f * (out[0] + out[1]), sideways = 0.5f * (out[0] - out[1]) * width.next();
@@ -506,7 +559,8 @@ private:
     int current = 0, roomPosition = 0, roomFade = chunkSize;
     bool roomFading = false;
 
-    std::array<Diffuser, 2> diffuser;
+    std::array<Diffuser, 2> diffuser, scatter, hillside;
+    float bassSplit = 0, sideBass = 0;
     TailNetwork tail;
 
     std::array<ChunkLine, 2> echoLines;
@@ -514,7 +568,7 @@ private:
     bool echoFading = false;
 
     FilterPair wetHp, wetLp, echoHp, echoLp;
-    Glide earlyLevel, lateLevel, tailInput, spread, echoIn, echoLevel, echoToRoom, feedback, pingPong, width, dry, wet;
+    Glide earlyLevel, lateLevel, tailInput, spread, rough, echoIn, echoLevel, echoToRoom, feedback, pingPong, width, dry, wet;
     Glide lowCut, highCut, tone;
 
     Telemetry levels;

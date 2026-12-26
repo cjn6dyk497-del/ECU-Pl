@@ -530,13 +530,20 @@ private:
     bool frozen = false, snapped = false;
 };
 
-// Espalha os ataques antes da cauda: quatro passa-tudo em série, que não mudam o timbre.
+// Espalha os ataques: quatro passa-tudo em série, que não mudam o timbre. Antes da cauda, nas
+// reflexões de segunda batida em diante e nos ecos de longe, que voltam de uma encosta inteira.
 class Diffuser
 {
 public:
-    void prepare (double sampleRate, bool right)
+    enum Kind { tail = 0, scatter, hillside };
+
+    void prepare (double sampleRate, Kind kind, bool right)
     {
-        static constexpr double ms[2][stages] = { { 2.13, 3.67, 5.41, 7.93 }, { 2.29, 3.49, 5.77, 7.57 } };
+        // scatter é igual nos dois lados: a diferença entre os ouvidos vem só da direção.
+        static constexpr double table[3][2][stages] = { { { 2.13, 3.67, 5.41, 7.93 }, { 2.29, 3.49, 5.77, 7.57 } },
+                                                        { { 0.83, 1.37, 2.11, 3.19 }, { 0.83, 1.37, 2.11, 3.19 } },
+                                                        { { 5.31, 8.93, 14.1, 21.7 }, { 5.83, 8.17, 15.3, 20.3 } } };
+        const auto& ms = table[kind];
         for (std::size_t k = 0; k < stages; ++k)
         {
             line[k].assign (static_cast<std::size_t> (ms[right ? 1 : 0][k] * sampleRate / 1000.0), 0.0f);
