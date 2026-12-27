@@ -253,8 +253,9 @@ void snapshots (const juce::File& out, const juce::String& only)
     if (auto* button = findTitled<juce::Button> (*editor, "Mics"))
     {
         button->triggerClick();
-        wait (500);
         auto& desktop = juce::Desktop::getInstance();
+        for (int i = 0; i < 250 && desktop.getNumComponents() == 0; ++i) // numa máquina carregada o clique demora a chegar
+            wait (20);
         check (desktop.getNumComponents() > 0, "a lista de microfones abre");
         if (desktop.getNumComponents() > 0)
         {
@@ -1015,7 +1016,8 @@ void checkMouse()
         const auto put = [&] (const char* id, float v) { processor.state.getParameter (id)->setValueNotifyingHost (v); };
         const auto place = processor.state.state.getProperty (sala::arenaProperty).toString();
         const float before[] { value (processor, "sourcex"), value (processor, "sourcey"), value (processor, "listenerx"), value (processor, "listenery") };
-        const auto seen = juce::Rectangle<float> (0.0f, 0.0f, static_cast<float> (room->getWidth()), static_cast<float> (room->getHeight()) - 170.0f).reduced (30.0f);
+        // Margem de 30 menos o balanço da câmera (até 7 px para cada lado, conforme o instante); o botão tem 18 de raio.
+        const auto seen = juce::Rectangle<float> (0.0f, 0.0f, static_cast<float> (room->getWidth()), static_cast<float> (room->getHeight()) - 170.0f).reduced (23.0f, 26.0f);
         for (const char* key : { "studio", "booth", "cathedral", "bathroom" })
         {
             goTo (processor, sala::allArenas()[static_cast<std::size_t> (sala::findArena (key))]);
