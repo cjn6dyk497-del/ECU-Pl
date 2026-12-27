@@ -9,7 +9,7 @@ struct DobraDef
     using Engine = dobra::DoublerEngine;
     using Params = dobra::Params;
     static constexpr const char* key = "dobra";
-    static constexpr const char* displayName = "Dobra";
+    static constexpr const char* displayName = "Shadow";
     static constexpr const char* subtitle = "stereo doubler";
     static constexpr int index = 3; // posição em rig::Pedal
     static constexpr bool isAmp = false;

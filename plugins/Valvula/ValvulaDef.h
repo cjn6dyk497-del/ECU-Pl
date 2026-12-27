@@ -9,7 +9,7 @@ struct ValvulaDef
     using Params = valvula::Params;
     static constexpr bool oversample = true;
     static constexpr const char* key = "valvula";
-    static constexpr const char* displayName = "V\xc3\xa1lvula";
+    static constexpr const char* displayName = "Valve";
     static constexpr const char* subtitle = "amp + cabinet";
     static constexpr int index = 2; // posição em rig::Pedal
     static constexpr bool isAmp = true;

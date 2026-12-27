@@ -342,7 +342,7 @@ private:
             const auto rotated = juce::Rectangle<float> (s.getHeight(), s.getWidth()).withCentre (s.getCentre());
             g.setColour (juce::Colour (0xffe2c87a));
             g.setFont (titleFont (oficina, 22.0f));
-            g.drawText (juce::String::fromUTF8 ("V\xc3\x81LVULA"), rotated.withTrimmedLeft (40.0f), juce::Justification::centred);
+            g.drawText (juce::String ("VALVE"), rotated.withTrimmedLeft (40.0f), juce::Justification::centred);
         }
         g.setColour (cream.withAlpha (0.6f));
         g.setFont (smallCaps (9.5f, 0.2f));

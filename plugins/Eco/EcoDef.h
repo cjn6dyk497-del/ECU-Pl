@@ -9,7 +9,7 @@ struct EcoDef
     using Params = eco::Params;
     static constexpr bool oversample = false;
     static constexpr const char* key = "eco";
-    static constexpr const char* displayName = "Eco";
+    static constexpr const char* displayName = "Echo";
     static constexpr const char* subtitle = "delay";
     static constexpr int index = 4; // posição em rig::Pedal
     static constexpr bool isAmp = false;

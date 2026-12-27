@@ -17,6 +17,7 @@ struct ParamSpec
     const char* suffix;
     bool logarithmic = false; // frequências
     const char* choices = nullptr;
+    int version = 1; // versão do plugin em que o parâmetro surgiu; o AU ordena por ela
 
     bool isChoice() const { return choices != nullptr; }
 
@@ -26,10 +27,12 @@ struct ParamSpec
     }
 };
 
-// O que o host informa e alguns pedais usam (andamento para o delay sincronizado).
+// O que o host informa e alguns efeitos usam (andamento, posição no compasso).
 struct HostInfo
 {
     double bpm = 120.0;
+    double ppq = 0.0; // posição em semínimas
+    bool playing = false;
 };
 
 inline juce::String utf8 (const char* s) { return juce::String (juce::CharPointer_UTF8 (s)); }
@@ -41,7 +44,7 @@ inline void addParams (juce::AudioProcessorValueTreeState::ParameterLayout& layo
 {
     for (const auto& s : specs)
     {
-        const juce::ParameterID id { idPrefix + s.id, 1 };
+        const juce::ParameterID id { idPrefix + s.id, s.version };
         const auto name = namePrefix + utf8 (s.name);
 
         if (s.isChoice())
@@ -79,9 +82,16 @@ inline HostInfo readHostInfo (juce::AudioProcessor& processor)
     HostInfo info;
     if (auto* playHead = processor.getPlayHead())
         if (auto position = playHead->getPosition())
+        {
             if (auto bpm = position->getBpm())
                 if (*bpm > 20.0 && *bpm < 400.0)
                     info.bpm = *bpm;
+            if (auto ppq = position->getPpqPosition())
+            {
+                info.ppq = *ppq;
+                info.playing = position->getIsPlaying();
+            }
+        }
     return info;
 }
 

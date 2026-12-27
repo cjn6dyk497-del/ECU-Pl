@@ -22,7 +22,8 @@
 namespace mola
 {
 
-enum Mode { twoSprings = 0, threeSprings = 1, longTank = 2 };
+// Só no Rig 2: Surf (pingos exagerados), Dark (grave e longa) e Broken (o tanque solto, que raspa e distorce).
+enum Mode { twoSprings = 0, threeSprings = 1, longTank = 2, surf = 3, dark = 4, broken = 5 };
 
 struct Params
 {
@@ -105,6 +106,8 @@ public:
         }
         tap = (tap + 1) % stretch;
         wet *= wetScale;
+        if (params.mode == broken) // a mola encosta na lata
+            wet = 0.20 * (std::tanh (7.0 * wet) + 0.5 * std::tanh (9.0 * std::fabs (wet)) * std::sin (40.0 * wet));
 
         const double m = mix.next();
         const double dryGain = std::cos (0.5 * dsp::kPi * m), wetGain = std::sin (0.5 * dsp::kPi * m);
@@ -124,19 +127,22 @@ private:
 
     void applyParams (bool force)
     {
-        static constexpr double lengths[3][3] = {
+        static constexpr double lengths[6][3] = {
             { 31.0, 39.0, 0.0 },   // 2 molas (ms)
             { 29.0, 37.0, 43.0 },  // 3 molas
             { 47.0, 59.0, 71.0 },  // longa
+            { 34.0, 41.0, 0.0 },   // surf
+            { 53.0, 64.0, 79.0 },  // escura
+            { 23.0, 31.0, 0.0 },   // quebrada
         };
-        const int mode = std::clamp (params.mode, 0, 2);
-        activeSprings = mode == twoSprings ? 2 : 3;
+        const int mode = std::clamp (params.mode, 0, 5);
+        activeSprings = lengths[mode][2] > 0.0 ? 3 : 2;
         wetScale = 1.0 / std::sqrt (static_cast<double> (activeSprings));
 
-        const double decay = std::clamp (static_cast<double> (params.decayS), 0.3, 8.0) * (mode == longTank ? 1.4 : 1.0);
+        const double decay = std::clamp (static_cast<double> (params.decayS), 0.3, 8.0) * (mode == longTank ? 1.4 : (mode == dark ? 1.6 : 1.0));
         const double spread = channel == 0 ? 1.0 : 1.037; // direita um pouco diferente
         const double tone = std::clamp (params.tone, 0.0f, 1.0f);
-        const double dampHz = (mode == longTank ? 2600.0 : 3400.0) * std::pow (2.2, tone);
+        const double dampHz = (mode == longTank ? 2600.0 : (mode == surf ? 4300.0 : (mode == dark ? 1300.0 : 3400.0))) * std::pow (2.2, tone);
         const bool toneChanged = force || params.tone != applied.tone || params.mode != applied.mode;
 
         for (int i = 0; i < 3; ++i)
@@ -151,7 +157,7 @@ private:
         applied = params;
 
         // Gotejo: coeficiente dos passa-tudo (mais alto = mais dispersão / mais "chirp").
-        dripCoeff.setTarget (0.35 + 0.45 * std::clamp (params.drip, 0.0f, 1.0f));
+        dripCoeff.setTarget (mode == surf ? 0.55 + 0.33 * std::clamp (params.drip, 0.0f, 1.0f) : 0.35 + 0.45 * std::clamp (params.drip, 0.0f, 1.0f));
         mix.setTarget (std::clamp (params.mix, 0.0f, 1.0f));
         outGain.setTarget (dsp::dbToGain (params.outputDb));
     }

@@ -1,8 +1,9 @@
-# Plugins de guitarra
+# Plugins de guitarra e voz
 
-Uma cadeia de guitarra completa (**Rig**) e seis pedais avulsos, em VST3, AU (Mac),
+Uma cadeia de guitarra completa (**Rig**), seis pedais avulsos, dez efeitos de voz
+(**Choir**), uma sala simulada com reverb e delay (**Room**) e o **Rig 2**, em VST3, AU (Mac),
 AAX (Pro Tools, ver abaixo) e versão standalone. Feitos em C++ com
-[JUCE](https://juce.com). Todos aceitam guitarra mono ou estéreo.
+[JUCE](https://juce.com). Todos aceitam trilhas mono ou estéreo.
 
 ## Rig: a cadeia inteira num plugin só
 
@@ -29,7 +30,7 @@ inglês, como na maioria dos pedais e plugins.
 ## Pedais avulsos
 
 Os seis efeitos também existem como plugins separados, com os mesmos três layouts:
-o pedal em pé (Workshop e Tweed) ou um módulo de rack (Studio); o Válvula vira
+o pedal em pé (Workshop e Tweed) ou um módulo de rack (Studio); o Valve vira
 cabeçote ou combo. A janela muda de tamanho com o layout, e a escolha é salva em cada
 instância do plugin. A chave do pedal é o próprio bypass do DAW, sem clique.
 
@@ -37,36 +38,153 @@ instância do plugin. A chave do pedal é o próprio bypass do DAW, sem clique.
 |---|---|---|
 | ![Pedais no Workshop](docs/pedais-workshop.png) | ![Pedais no Studio](docs/pedais-studio.png) | ![Pedais no Tweed](docs/pedais-tweed.png) |
 
-## Os efeitos e suas variações
+## Choir: dez efeitos de voz
+
+Escolha o tom da música em *Key* e *Scale*, depois um dos 57 presets (*Pop*, *Trap &
+Hip-hop*, *R&B & Soul*, *Rock*, *Electronic*, *Funk & Latin*, *Worship & Ambient*,
+*Harmonies*, *Creative FX*, *Characters* e *Basics*). Trocar de preset não muda o tom.
+
+Não sabe o tom? Clique em **Find key** e cante (ou toque a faixa): depois de uns 15 a 20
+segundos de voz o Choir preenche *Key* e *Scale* sozinho. Se não soar bem, *Next guess*
+tenta os próximos palpites, porque uma melodia de poucas notas cabe em mais de um tom.
+
+| Workshop | Studio | Tweed |
+|---|---|---|
+| ![Workshop](docs/coro-workshop.png) | ![Studio](docs/coro-studio.png) | ![Tweed](docs/coro-tweed.png) |
+
+| Efeito | O que faz |
+|---|---|
+| **Tune** | Afinação automática, da natural à robótica |
+| **Pitch** | Muda o tom em até uma oitava, com o formante (tamanho da voz) separado |
+| **Harmony** | Até quatro vozes de apoio dentro do tom |
+| **Doubler** | 2, 4 ou 8 dobras com afinação e tempo próprios |
+| **Vocoder** | A voz fala através de um sintetizador: Chord, Follow, Drone, Whisper |
+| **Grit** | Tube, Tape, Fuzz, Crush |
+| **Radio** | Phone, AM Radio, Megaphone, Vinyl |
+| **Chop** | Corta a voz no ritmo da música |
+| **Reverse** | Ecos ao contrário, no andamento |
+| **Halo** | Reverb com brilho uma oitava ou quinta acima, e Freeze |
+
+- O sinal passa pelos efeitos nessa ordem. Use uma voz por vez: Tune, Pitch e Harmony
+  não reconhecem acordes. Com Tune ou Pitch agindo, a voz principal fica no centro.
+- A latência é de 28 ms, informada ao DAW, inclusive em bypass. Se incomodar na hora de
+  gravar, ouça-se pela monitoração direta da interface e ponha o Choir depois.
+
+## Room: reverb e delay numa sala que você vê
+
+Catorze lugares, da catedral à cabine de voz. Escolha as medidas, os materiais e a
+posição da fonte e dos microfones. O
+desenho e o som usam a mesma conta: a cada ataque do áudio, a onda sai da fonte, bate
+nas paredes e perde força conforme o material, em câmera lenta. A cor diz quantas vezes a
+onda já bateu: branca no som direto, amarela na primeira reflexão, laranja na segunda e
+magenta na terceira.
+
+| Workshop | Studio | Tweed |
+|---|---|---|
+| ![Workshop](docs/sala-workshop.png) | ![Studio](docs/sala-studio.png) | ![Tweed](docs/sala-tweed.png) |
+
+![Os catorze lugares](docs/sala-places.jpg)
+
+![Três microfones em volta do cantor](docs/sala-mics.jpg)
+
+- **Arraste** a fonte, os microfones ou as alças W, L e H; clique numa parede, no piso ou no
+  teto para trocar o material. *Plan* mostra a planta e *Ping* solta uma onda sem
+  precisar de som.
+- **Source** escolhe o que toca na sala: caixa, voz, violão, amplificador, bateria, piano
+  ou violoncelo. Cada um joga o som do seu jeito: o amplificador quase só para a frente, a
+  bateria para todos os lados. Em *Auto*, cada lugar tem o seu.
+- **Mics** (na barra de baixo, na aba *Mics* ou clicando no microfone): até três, cada um
+  com posição, nível e pan. São oito tipos, de par estéreo a fita, e cada um ouve de um
+  jeito: o condensador ignora as costas, a fita ignora os lados, o omni ouve tudo. O
+  microfone 1 está sempre ligado. Trocar de lugar ou de preset não mexe nos microfones.
+- **Mic Sound** ligado dá ao som o timbre do tipo de microfone escolhido, inspirado nas
+  classes clássicas, e reforça os graves de quem está perto da fonte. Desligado, o áudio
+  passa sem coloração. É uma aproximação da classe, não a cópia de um modelo.
+- **Align** atrasa os microfones mais próximos para todos ouvirem a fonte juntos. Desligado,
+  cada um ouve no seu tempo, como numa gravação de verdade.
+- **Time response**: som direto, primeiras reflexões, cauda e repetições do delay.
+  **RT60 by band**: quanto o reverb dura em cada faixa, do grave ao agudo.
+- **Decay** estica ou encurta o tempo natural da sala; **Size** aumenta tudo junto.
+- **Open air** (no menu do teto ou na aba *Reverb*) tira as paredes e o teto: o som vai
+  embora e volta depois como eco das encostas, sem cauda de sala. As medidas dizem a que
+  distância elas estão; *Decay*, quantos ecos voltam. O lago congelado já entra assim.
+- A imagem acompanha as medidas sem esticar o que é solto: bateria, biombos, amplificadores
+  e móveis só mudam de lugar e de distância. O resto da foto estica um pouco; o som segue o
+  valor exato.
+- São 42 presets, de cabine a catedral, mais espaços incomuns, ar livre, delays e efeitos.
+
+## Rig 2: o amplificador, a caixa e o lugar
+
+A evolução do Rig, num plugin separado: os projetos feitos com o Rig continuam iguais. Em
+cima está o equipamento dentro do lugar; no meio, a corrente de sinal; embaixo, a peça
+escolhida vista de perto, com os knobs de verdade.
+
+| Workshop | Studio | Tweed |
+|---|---|---|
+| ![Workshop](docs/rig2-workshop.png) | ![Studio](docs/rig2-studio.png) | ![Tweed](docs/rig2-tweed.png) |
+
+- **Clique em qualquer peça** da cena para abri-la. As setas dos lados trocam de lugar.
+- **Head**: cinco cabeçotes (*Original*, *American*, *British*, *Modern*, *Boutique*), cada um
+  com canais *Clean*, *Crunch* e *Lead*. São circuitos simulados inspirados nas famílias
+  clássicas, não cópias de um modelo.
+- **Cab & Mic**: cinco caixas e quatro microfones. Arraste o microfone sobre o alto-falante:
+  para o lado, do centro brilhante à borda escura; para baixo, para longe da caixa. Com a
+  caixa desligada, dá para usar um plugin de IR depois.
+- **Grip**: compressor de rack com cinco modos: *Opto*, *FET*, *Pedal*, *Vari-Mu* e *Limiter*.
+- **Pedaleira**: onze pedais, com seis versões cada (tabela abaixo), em oito lugares. O **+** da
+  corrente abre todos: clique para pôr ou tirar. Quem sai guarda os ajustes.
+- **Versões**: o menu embaixo de cada pedal mostra as seis, com uma explicação; a chavinha passa
+  para a próxima.
+- **Room**: Tracking Room, Night Club, Living Room e Warehouse. O som do lugar é calculado
+  pelo mesmo motor do Room, com as medidas e os materiais dele.
+- **Corrente**: arraste para mudar a ordem; a luz liga e desliga. *Input*, *Gate* e *Output*
+  ficam nas pontas.
+- São 40 presets, do limpo de jazz ao grave afinado baixo, com ambientes e efeitos de ritmo.
+
+| Pedal | O que é | Versões | Controles |
+|---|---|---|---|
+| **Throat** | Wah e filtro | Touch, Down, Auto, Fixed, Talk, Synth | Sens, Range, Peak, Mix, Level |
+| **Octave** | Oitavador | Sub, Deep, Up, Organ, Fifth, Twelve | Voice, Dry, Tone, Level |
+| **Crackle** | Fuzz | Silicon, Germanium, Torn, Wall, Gated, Buzz | Fuzz, Tone, Starve, Level |
+| **Recoil** | Distorção | Hard, Bite, Fat, Scooped, Stack, Folded | Drive, Body, Tone, Level |
+| **Ember** | Overdrive | Smooth, Classic, Hot, Clear, Tweed, Boost | Drive, Tight, Tone, Level |
+| **Ripple** | Modulação | Chorus, Ensemble, Flanger, Phaser, Vibrato, Rotary | Rate, Depth, Feedback, Tone, Mix, Output |
+| **Pulse** | Tremolo | Optical, Bias, Harmonic, Chopper, Auto-Pan, Ramp | Rate ou Sync, Depth, Shape, Level |
+| **Shadow** | Doubler | Natural, Wide, Chorus, Tight, Loose, Slap | Detune, Delay, Motion, Width, Low cut, High cut, Mix, Output |
+| **Echo** | Delay | Tape, Analog, Digital, Ping-Pong, Multi-Head, Reverse | Time ou Sync, Feedback, Mix, Tone, Mod, Output |
+| **Coil** | Reverb de mola | 2 springs, 3 springs, Long, Surf, Dark, Broken | Mix, Decay, Tone, Drip, Output |
+| **Cloud** | Reverb ambiente | Plate, Hall, Shimmer, Swell, Gated, Endless | Mix, Decay, Tone, Mod, Pre, Output |
+
+## Os efeitos de guitarra e suas variações
 
 | Efeito | O que é | Variações (*Voicing*) | Controles |
 |---|---|---|---|
-| **Faísca** | Fuzz | Silicon, Germanium (mais redondo), Torn (com oitava acima) | Fuzz, Tone, Starve, Level |
-| **Brasa** | Overdrive | Smooth, Classic, Hot (mais ganho e médios) | Drive, Tight, Tone, Level |
-| **Válvula** | Amplificador com caixa | Channel: Clean, Crunch, Lead · Cab: 4x12, 2x12, 1x12 | Gain, Bass, Middle, Treble, Presence, Master, Cab mix, Level |
-| **Dobra** | Doubler estéreo | Natural, Wide, Chorus | Detune, Delay, Motion, Width, Low cut, High cut, Mix, Output |
-| **Eco** | Delay | Tape (wow/flutter, satura), Analog (escurece a cada repetição), Digital (limpo) | Time ou Sync com o andamento do DAW, Feedback, Mix, Tone, Mod, Output |
-| **Mola** | Reverb de mola | 2 springs, 3 springs, Long | Mix, Decay, Tone, Drip, Output |
+| **Crackle** | Fuzz | Silicon, Germanium (mais redondo), Torn (com oitava acima) | Fuzz, Tone, Starve, Level |
+| **Ember** | Overdrive | Smooth, Classic, Hot (mais ganho e médios) | Drive, Tight, Tone, Level |
+| **Valve** | Amplificador com caixa | Channel: Clean, Crunch, Lead · Cab: 4x12, 2x12, 1x12 | Gain, Bass, Middle, Treble, Presence, Master, Cab mix, Level |
+| **Shadow** | Doubler estéreo | Natural, Wide, Chorus | Detune, Delay, Motion, Width, Low cut, High cut, Mix, Output |
+| **Echo** | Delay | Tape (wow/flutter, satura), Analog (escurece a cada repetição), Digital (limpo) | Time ou Sync com o andamento do DAW, Feedback, Mix, Tone, Mod, Output |
+| **Coil** | Reverb de mola | 2 springs, 3 springs, Long | Mix, Decay, Tone, Drip, Output |
 
-Ordem padrão do Rig: **Faísca → Brasa → Válvula → Dobra → Eco → Mola**.
+Ordem padrão do Rig: **Crackle → Ember → Valve → Shadow → Echo → Coil**.
 
 ### Como funcionam
 
-- **Faísca**: ganho muito alto em estágios de corte assimétricos. "Starve" imita bateria
+- **Crackle**: ganho muito alto em estágios de corte assimétricos. "Starve" imita bateria
   fraca: sinais fracos somem e o som engasga.
-- **Brasa**: corte de graves antes da saturação ("Tight"), realce de médios e
+- **Ember**: corte de graves antes da saturação ("Tight"), realce de médios e
   saturação suave levemente assimétrica.
-- **Válvula**: pré-amp de dois estágios, EQ de 3 bandas (5 = plano), power amp
+- **Valve**: pré-amp de dois estágios, EQ de 3 bandas (5 = plano), power amp
   saturável pelo "Master", "Presence" e caixa feita com filtros. Se você usa um
   carregador de IR, coloque "Cab mix" em 0.
-- **Dobra**: duas vozes de micro-pitch (uma sobe, outra desce alguns cents), cada uma
+- **Shadow**: duas vozes de micro-pitch (uma sobe, outra desce alguns cents), cada uma
   com atraso e movimento próprios. Os graves ficam no centro.
-- **Eco**: linha de atraso com filtros e saturação dentro da realimentação; no modo
+- **Echo**: linha de atraso com filtros e saturação dentro da realimentação; no modo
   Tape o tempo "escorrega" quando você gira o knob, como numa fita de verdade.
-- **Mola**: cada mola é uma cadeia de filtros passa-tudo dispersivos (o "boing"
+- **Coil**: cada mola é uma cadeia de filtros passa-tudo dispersivos (o "boing"
   característico) com atraso e decaimento próprios; "Drip" realça o respingo.
 
-Faísca, Brasa, Válvula e o Rig rodam com sobreamostragem 4x para a distorção não
+Crackle, Ember, Valve e o Rig rodam com sobreamostragem 4x para a distorção não
 criar chiado metálico. Isso adiciona 4 samples de latência, que o plugin informa ao
 DAW para ele compensar.
 
@@ -170,9 +288,14 @@ ctest --test-dir build-tests
 
 Para gerar imagens de todas as janelas nos três layouts (e testar a chave, o bypass e
 o layout salvo), configure com `-DGUITAR_PLUGINS_SNAPSHOT=ON`, compile o alvo
-`layout_snapshot` e rode `layout_snapshot <pasta>`.
+`layout_snapshot` e rode `layout_snapshot <pasta>`. Para os plugins novos, use
+`coro_snapshot` e `sala_snapshot` do mesmo jeito.
 
 ## Estrutura
+
+As pastas e os códigos internos guardam os nomes antigos, em português, porque os projetos
+salvos dependem deles: Faisca é o Crackle; Brasa, o Ember; Valvula, o Valve; Dobra, o Shadow;
+Eco, o Echo; Mola, o Coil; Coro, o Choir; e Sala, o Room.
 
 ```
 common/dsp/                        filtros, linha de atraso, bypass
@@ -184,12 +307,16 @@ plugins/<Nome>/*Engine.h           motor de áudio de cada efeito (sem JUCE)
 plugins/<Nome>/<Nome>Def.h         parâmetros, variações e ligação com o motor
 plugins/Rig/RigEngine.h            cadeia reordenável (sem JUCE)
 plugins/Rig/RigEditor.*            janela do Rig
+plugins/Coro/                      efeitos de voz: PitchBlock.h, VoiceFx.h, presets e janela
+plugins/Sala/                      RoomModel.h (geometria), RoomEngine.h (som), RoomView.h (cena), assets/ (fotos e objetos)
+plugins/Rig2/                      Rig2Engine.h (cadeia), AmpHead.h, Cabinet.h, CompEngine.h, *Pedals.h (som), Rig2Editor.cpp (janela), assets/ (fotos)
+common/plugin/Presets.h            presets de fábrica
 tests/                             testes dos motores
-tools/layout_snapshot.cpp          imagens e testes das janelas
+tools/*_snapshot.cpp               imagens e testes das janelas
 ```
 
 ## Limitações
 
-- AAX exige o SDK da Avid e, para o Pro Tools comum, assinatura da PACE.
+- AAX: o SDK já vem com o JUCE, mas o Pro Tools comum só abre com assinatura da PACE.
 - Sem assinatura/notarização da Apple nem certificado de código no Windows.
-- A caixa do Válvula é feita com filtros, não com resposta ao impulso (IR) gravada.
+- A caixa do Valve é feita com filtros, não com resposta ao impulso (IR) gravada.

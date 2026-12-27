@@ -73,6 +73,15 @@ public:
 
     float process (float input)
     {
+        const double x = processHead (input);
+        return finish (processCabinet (x), x);
+    }
+
+    // O Rig 2 troca só o cabeçote ou só a caixa: process() é a soma das três partes abaixo.
+
+    // Cabeçote: do pré-amp até a saída do amplificador de potência.
+    double processHead (float input)
+    {
         double x = inputHp.process (input);
 
         // Pré-amp, 1º estágio.
@@ -92,18 +101,41 @@ public:
         const double pd = powerDrive.next();
         x = std::tanh (pd * x) / std::tanh (pd);
         x = presenceEq.process (x);
-        x = dc.process (x);
+        return dc.process (x);
+    }
 
-        // Caixa.
+    // Caixa.
+    double processCabinet (double x)
+    {
         double cabbed = cabHp.process (x);
         cabbed = cabResonance.process (cabbed);
         cabbed = cabBoxDip.process (cabbed);
         cabbed = cabBite.process (cabbed);
-        cabbed = cabLp2.process (cabLp1.process (cabbed));
+        return cabLp2.process (cabLp1.process (cabbed));
+    }
+
+    // Mistura com e sem caixa, e volume.
+    float finish (double cabbed, double x)
+    {
         const double m = cabMix.next();
         x = cabbed * m + x * (1.0 - m) * 0.5; // sem caixa soa mais alto: compensa
-
         return static_cast<float> (x * level.next());
+    }
+
+    // Zeram uma parte que ficou parada, antes de voltar a usá-la.
+    void resetHead()
+    {
+        for (auto* f : { &inputHp, &coupling1, &bright1, &coupling2, &bassEq, &midEq, &trebleEq, &presenceEq, &leadMid })
+            f->reset();
+        dc.reset();
+        for (auto* s : { &preGain, &stage2Gain, &powerDrive })
+            s->snap();
+    }
+
+    void resetCabinet()
+    {
+        for (auto* f : { &cabHp, &cabResonance, &cabBoxDip, &cabBite, &cabLp1, &cabLp2 })
+            f->reset();
     }
 
 private:

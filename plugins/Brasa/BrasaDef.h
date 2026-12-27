@@ -11,7 +11,7 @@ struct BrasaDef
     using Params = brasa::Params;
     static constexpr bool oversample = true;
     static constexpr const char* key = "brasa";
-    static constexpr const char* displayName = "Brasa";
+    static constexpr const char* displayName = "Ember";
     static constexpr const char* subtitle = "overdrive";
     static constexpr int index = 1; // posição em rig::Pedal
     static constexpr bool isAmp = false;
